@@ -64,6 +64,10 @@ describe('export settings', () => {
     expect(validateSubfolder('articles\\2026').value).toBe('articles/2026');
     expect(validateSubfolder('Новости нашенька').value).toBe('Новости нашенька');
     expect(validateSubfolder('Новости  нашенька').value).toBe('Новости  нашенька');
+    expect(validateSubfolder('CON').value).toBe('page-CON');
+    expect(validateSubfolder('articles/CON/AUX.txt/LPT9').value).toBe(
+      'articles/page-CON/page-AUX.txt/page-LPT9',
+    );
     expect(validateSubfolder('../private').error).toBeTruthy();
     expect(validateSubfolder('/absolute').error).toBeTruthy();
     expect(validateSubfolder('https://example.com').error).toBeTruthy();

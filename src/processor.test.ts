@@ -4,6 +4,11 @@ import {
   processCurrentPage,
   processCurrentSelection,
 } from './processor';
+import {
+  MAX_DOCUMENT_NODES,
+  MAX_DOCUMENT_TEXT_LENGTH,
+  RESOURCE_LIMIT_ERROR,
+} from './shared/limits';
 
 describe('processCurrentPage', () => {
   it('extracts the main content, keeps GFM structures, and does not mutate the page', () => {
@@ -43,6 +48,163 @@ describe('processCurrentPage', () => {
     expect(result.markdown).not.toContain('Navigation should disappear');
     expect(result.markdown).not.toContain('Sidebar should disappear');
     expect(document.documentElement.outerHTML).toBe(before);
+  });
+
+  it('rejects a page whose DOM node count exceeds the processing budget', () => {
+    document.head.innerHTML = '<title>Large DOM</title>';
+    document.body.innerHTML = `<main><article><h1>Large DOM</h1><p>Content.</p></article></main>`;
+    const root = document.querySelector('article');
+    if (!root) throw new Error('Test fixture is incomplete');
+    for (let index = 0; index <= MAX_DOCUMENT_NODES; index += 1) {
+      root.appendChild(document.createElement('span'));
+    }
+
+    expect(() => processCurrentPage()).toThrow(RESOURCE_LIMIT_ERROR);
+  });
+
+  it('rejects page text larger than the processing budget', () => {
+    document.head.innerHTML = '<title>Large text</title>';
+    document.body.innerHTML = `
+      <main><article><h1>Large text</h1><p>${'x'.repeat(
+        MAX_DOCUMENT_TEXT_LENGTH + 1,
+      )}</p></article></main>
+    `;
+
+    expect(() => processCurrentPage()).toThrow(RESOURCE_LIMIT_ERROR);
+  });
+
+  it('keeps highlighted code inside a fence longer than embedded backticks', () => {
+    document.head.innerHTML = '<title>Highlighted code article</title>';
+    const embeddedFence = '`'.repeat(3);
+    const code = [
+      'const marker = 1;',
+      embeddedFence,
+      '<svg onload="alert(1)">',
+      embeddedFence,
+    ].join('\n');
+    const escapedCode = code
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Highlighted code article</h1>
+          <p>${'This article contains a highlighted code sample and enough narrative text for the reader extractor to keep it. '.repeat(10)}</p>
+          <div class="highlight-source-js"><pre><code>${escapedCode}</code></pre></div>
+        </article>
+      </main>
+    `;
+
+    const result = processCurrentPage();
+    const safeFence = '`'.repeat(4);
+
+    expect(result.markdown).toContain(`${safeFence}js`);
+    expect(result.markdown).toContain(
+      `${safeFence}js\nconst marker = 1;\n${embeddedFence}\n<svg onload="alert(1)">\n${embeddedFence}\n${safeFence}`,
+    );
+  });
+
+  it('keeps a meaningful article footer but removes the global site footer', () => {
+    document.head.innerHTML = '<title>Article with notes</title>';
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Article with notes</h1>
+          <p>${'This is the main article prose with enough context for Readability to select the semantic boundary. '.repeat(12)}</p>
+          <footer class="article-notes">
+            <h2>Источники и примечания</h2>
+            <p>Редакционная заметка, относящаяся к этому материалу.</p>
+            <a href="/source">Источник материала</a>
+          </footer>
+        </article>
+      </main>
+      <footer class="site-footer">Глобальная навигация сайта</footer>
+    `;
+
+    const result = processCurrentPage();
+
+    expect(result.markdown).toContain('Источники и примечания');
+    expect(result.markdown).toContain('Редакционная заметка');
+    expect(result.markdown).toContain('Источник материала');
+    expect(result.markdown).not.toContain('Глобальная навигация сайта');
+  });
+
+  it('keeps the highest-resolution safe srcset candidate when src is absent', () => {
+    document.head.innerHTML = '<title>Responsive image article</title>';
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Responsive image article</h1>
+          <p>${'This article has enough narrative text for the image to remain part of the extracted content. '.repeat(10)}</p>
+          <img
+            alt="Responsive hero"
+            srcset="/images/hero-small.jpg 480w, /images/hero-large.jpg 1200w"
+          >
+        </article>
+      </main>
+    `;
+
+    const result = processCurrentPage();
+
+    expect(result.markdown).toContain(
+      `![Responsive hero](${new URL('/images/hero-large.jpg', document.location.href).href})`,
+    );
+    expect(result.markdown).not.toContain('srcset');
+  });
+
+  it('rejects unsafe srcset candidates and falls back to a valid image URL', () => {
+    document.head.innerHTML = '<title>Safe responsive image article</title>';
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Safe responsive image article</h1>
+          <p>${'This article contains a responsive image and enough prose to make it part of the reader content. '.repeat(10)}</p>
+          <img
+            alt="Safe image"
+            srcset="javascript:alert(1) 1x, /images/safe.png 2x"
+          >
+        </article>
+      </main>
+    `;
+
+    const result = processCurrentPage();
+
+    expect(result.markdown).toContain(
+      `![Safe image](${new URL('/images/safe.png', document.location.href).href})`,
+    );
+    expect(result.markdown).not.toContain('javascript:');
+  });
+
+  it('resolves content URLs against document.baseURI without changing page URL metadata', () => {
+    document.head.innerHTML = `
+      <base href="https://cdn.example.test/assets/">
+      <title>Base URI article</title>
+      <link rel="canonical" href="canonical-page">
+    `;
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Base URI article</h1>
+          <p>${'This article verifies that relative links and images use the document base URI rather than the current page URL. '.repeat(10)}</p>
+          <p><a href="docs/source">Source documentation</a></p>
+          <img src="images/hero.png" alt="Base URI hero">
+        </article>
+      </main>
+    `;
+
+    const result = processCurrentPage();
+
+    expect(result.metadata.url).toBe(document.location.href);
+    expect(result.metadata.canonical).toBe(
+      'https://cdn.example.test/assets/canonical-page',
+    );
+    expect(result.markdown).toContain(
+      '[Source documentation](https://cdn.example.test/assets/docs/source)',
+    );
+    expect(result.markdown).toContain(
+      '![Base URI hero](https://cdn.example.test/assets/images/hero.png)',
+    );
   });
 
   it('removes breadcrumb trails immediately before and after the primary H1', () => {
@@ -139,6 +301,117 @@ describe('processCurrentPage', () => {
     expect(result.markdown).toContain('Final content paragraph');
     expect(result.markdown).not.toContain('rating-icon');
     expect(result.markdown).not.toContain('<svg');
+  });
+
+  it('does not export raw HTML or SVG from a headerless table', () => {
+    document.head.innerHTML = '<title>Unsafe table article</title>';
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Unsafe table article</h1>
+          <p>${'This article contains a malformed table and enough prose to keep the fixture in the main content. '.repeat(10)}</p>
+          <table data-raw="keep-out">
+            <tr>
+              <td>
+                <svg aria-label="Dangerous graphic">
+                  <a xlink:href="javascript:alert(1)"><text>Danger</text></a>
+                </svg>
+              </td>
+              <td><a href="javascript:alert(2)" onclick="alert(3)">Unsafe link</a></td>
+            </tr>
+          </table>
+        </article>
+      </main>
+    `;
+
+    const result = processCurrentPage();
+
+    expect(result.markdown).not.toContain('<table');
+    expect(result.markdown).not.toContain('<svg');
+    expect(result.markdown).not.toContain('xlink:href');
+    expect(result.markdown).not.toContain('javascript:');
+    expect(result.markdown).not.toContain('onclick');
+    expect(result.markdown).toContain('Unsafe link');
+  });
+
+  it('keeps a legitimate GFM table while removing unsafe attributes', () => {
+    document.head.innerHTML = '<title>Safe table article</title>';
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Safe table article</h1>
+          <p>${'This article contains a normal table and enough narrative text for it to remain in the reader export. '.repeat(10)}</p>
+          <table data-raw="remove-me">
+            <thead><tr><th>Name</th><th>Value</th></tr></thead>
+            <tbody><tr><td>One</td><td><a href="/value" data-track="remove-me">Two</a></td></tr></tbody>
+          </table>
+        </article>
+      </main>
+    `;
+
+    const result = processCurrentPage();
+
+    expect(result.markdown).toContain('| Name | Value |');
+    expect(result.markdown).toContain('| One | [Two](');
+    expect(result.markdown).not.toContain('data-track');
+    expect(result.markdown).not.toContain('data-raw');
+  });
+
+  it('escapes HTML-looking literal text and Markdown attributes', () => {
+    document.head.innerHTML = '<title>Literal markup article</title>';
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Literal markup article</h1>
+          <p>${'This article contains text that resembles HTML and enough prose to remain in the reader export. '.repeat(10)}</p>
+          <p>&lt;script&gt;alert(1)&lt;/script&gt; &lt;img src=x onerror=alert(2)&gt;</p>
+          <img alt="&lt;script&gt;alert(3)&lt;/script&gt;" title="&lt;svg onload=alert(4)&gt;" src="/safe.png">
+        </article>
+      </main>
+    `;
+
+    const result = processCurrentPage();
+
+    expect(result.markdown).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(result.markdown).not.toContain('<script>');
+    expect(result.markdown).not.toContain('<img src=x');
+    expect(result.markdown).not.toContain('<svg onload=');
+  });
+
+  it('does not serialize untrusted link and image titles into Markdown syntax', () => {
+    document.head.innerHTML = '<title>Title safety article</title>';
+    document.body.innerHTML = `
+      <main>
+        <article>
+          <h1>Title safety article</h1>
+          <p>${'This article contains titled links and images with enough narrative text for the reader export. '.repeat(10)}</p>
+          <p>
+            <a id="titled-link" href="/safe-link">Safe link</a>
+            <img id="titled-image" alt="Safe image" src="/safe-image.png">
+          </p>
+        </article>
+      </main>
+    `;
+    const maliciousTitle =
+      String.raw`safe \" )` + '\n[Injected](javascript:alert(1))';
+    document
+      .querySelector('#titled-link')
+      ?.setAttribute('title', maliciousTitle);
+    document
+      .querySelector('#titled-image')
+      ?.setAttribute('title', maliciousTitle);
+
+    const result = processCurrentPage();
+
+    expect(result.markdown).toContain(
+      `[Safe link](${new URL('/safe-link', document.location.href).href})`,
+    );
+    expect(result.markdown).toContain(
+      `![Safe image](${new URL('/safe-image.png', document.location.href).href})`,
+    );
+    expect(result.markdown).not.toContain('"safe \\\\" )');
+    expect(result.markdown).not.toContain('[Injected]');
+    expect(result.markdown).not.toContain('javascript:alert(1)');
   });
 
   it('deduplicates repeated destination links inside product cards and keeps different links', () => {

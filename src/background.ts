@@ -10,6 +10,7 @@ import {
   isSupportedPage,
   processTab,
 } from './shared/tab-processing';
+import { RESOURCE_LIMIT_ERROR } from './shared/limits';
 import type {
   OffscreenDownloadMessage,
   OffscreenDownloadResponse,
@@ -29,6 +30,9 @@ function displayError(error: unknown): string {
   if (message.includes('PAGE_LOADING')) return 'Страница ещё загружается. Повторите попытку.';
   if (message.includes('NO_SELECTION')) return 'Сначала выделите фрагмент страницы.';
   if (message.includes('NO_CONTENT')) return 'Не удалось найти основной контент страницы.';
+  if (message.includes(RESOURCE_LIMIT_ERROR)) {
+    return 'Страница слишком большая для безопасной обработки.';
+  }
   if (message.includes('Cannot access contents of the page')) {
     return 'Браузер не разрешил доступ к этой странице.';
   }

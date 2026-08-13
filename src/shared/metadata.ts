@@ -37,6 +37,7 @@ function canonicalUrl(document: Document, pageUrl: string): string {
 export function extractMetadata(
   document: Document,
   pageUrl = document.location?.href ?? '',
+  baseUrl = pageUrl,
 ): PageMetadata {
   const metaTitle =
     firstMetaContent(document, 'meta[name="title" i]') ||
@@ -58,6 +59,6 @@ export function extractMetadata(
     metaTitle,
     metaDescription,
     metaKeywords,
-    canonical: canonicalUrl(document, pageUrl),
+    canonical: canonicalUrl(document, baseUrl),
   };
 }

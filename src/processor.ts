@@ -7,6 +7,14 @@ import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 import { extractMetadata } from './shared/metadata';
 import { getMarkdownStats } from './shared/markdown';
+import {
+  MAX_DOCUMENT_MARKUP_LENGTH,
+  MAX_DOCUMENT_NODES,
+  MAX_DOCUMENT_TEXT_LENGTH,
+  MAX_MARKDOWN_LENGTH,
+  MAX_SANITIZED_HTML_LENGTH,
+  RESOURCE_LIMIT_ERROR,
+} from './shared/limits';
 import type { ProcessedPage, SelectionState } from './shared/types';
 
 const UNSAFE_PROTOCOLS = /^(?:javascript|vbscript):/iu;
@@ -42,8 +50,6 @@ const CTA_IDENTITY_HINT =
   /(?:^|[-_ ])(?:cta|call[-_ ]?to[-_ ]?action|button|action|share|social|shopping|purchase|checkout|cart|balance|subscribe|newsletter|download|continue|back|return|buy|order)(?:$|[-_ ])/iu;
 const CTA_TEXT_HINT =
   /^(?:к\s+покупк(?:ам|е)|поделиться|проверить\s+баланс|вернуться\s+к\s+покупкам|назад\s+к\s+покупкам|в\s+корзину|купить(?:\s+сейчас)?|заказать|оформить\s+заказ|подписаться|читать\s+далее|узнать\s+больше|share|share\s+this|check\s+balance|back\s+to\s+shopping|back\s+to\s+store|continue\s+shopping|add\s+to\s+cart|buy\s+now|shop\s+now|order\s+now|subscribe|read\s+more|learn\s+more|download)(?:[.!…:：!?])?$/iu;
-const DECORATIVE_SVG_HINT =
-  /(?:^|[-_ ])(?:icon|glyph|logo|arrow|chevron|caret|close|menu|search|share|social|star|rating|check|cart|basket|facebook|twitter|telegram|youtube)(?:$|[-_ ])/iu;
 const ANCHOR_MARKER_ATTRIBUTE = 'data-page-to-markdown-anchor';
 const MAX_ANCESTOR_CANDIDATES = 24;
 const HEADING_EXCLUDED_CONTEXT_SELECTOR = [
@@ -65,6 +71,53 @@ const VISUALLY_HIDDEN_HINT =
 
 function normalizedText(root: ParentNode): string {
   return root.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+}
+
+function documentBaseUrl(document: Document): string {
+  return document.baseURI || document.location?.href || '';
+}
+
+function assertNodeWithinResourceBudget(root: Node): void {
+  const stack: Node[] = [root];
+  let nodeCount = 0;
+  let textLength = 0;
+  let markupLength = 0;
+
+  while (stack.length) {
+    const node = stack.pop();
+    if (!node) continue;
+
+    nodeCount += 1;
+    if (nodeCount > MAX_DOCUMENT_NODES) {
+      throw new Error(RESOURCE_LIMIT_ERROR);
+    }
+
+    if (node.nodeType === 3 || node.nodeType === 4 || node.nodeType === 8) {
+      textLength += node.nodeValue?.length ?? 0;
+      if (textLength > MAX_DOCUMENT_TEXT_LENGTH) {
+        throw new Error(RESOURCE_LIMIT_ERROR);
+      }
+    }
+
+    if (node.nodeType === 1) {
+      const element = node as Element;
+      markupLength += element.tagName.length + 5;
+      for (const attribute of Array.from(element.attributes)) {
+        markupLength += attribute.name.length + attribute.value.length + 4;
+      }
+      if (markupLength > MAX_DOCUMENT_MARKUP_LENGTH) {
+        throw new Error(RESOURCE_LIMIT_ERROR);
+      }
+    }
+
+    for (let child = node.lastChild; child; child = child.previousSibling) {
+      stack.push(child);
+    }
+  }
+}
+
+function assertDocumentWithinResourceBudget(document: Document): void {
+  assertNodeWithinResourceBudget(document);
 }
 
 function normalizedHeadingText(value: string): string {
@@ -152,47 +205,35 @@ function isAuxiliaryElement(element: HTMLElement): boolean {
   return Boolean(heading && AUXILIARY_HINT.test(normalizedText(heading)));
 }
 
-function isDecorativeSvg(element: SVGElement): boolean {
-  if (
-    element.matches(
-      '[aria-hidden="true"], [role="presentation"], [role="none"]',
-    )
-  ) {
-    return true;
-  }
-
-  const identity = elementIdentity(element);
-  const accessibleLabel = element.getAttribute('aria-label')?.trim() ?? '';
-  const labelledContent = element.querySelector('title, desc');
-  const title = labelledContent ? normalizedText(labelledContent) : '';
-
-  // Keep an explicitly labelled graphic or an SVG containing actual text.
-  // Unlabelled icons and generic controls are decoration in a reader export.
-  if (
-    (accessibleLabel || title) &&
-    !DECORATIVE_SVG_HINT.test(`${identity} ${accessibleLabel} ${title}`)
-  ) {
-    return false;
-  }
-  if (element.getAttribute('role') === 'img' && (accessibleLabel || title)) {
-    return false;
-  }
-  if (element.querySelector('text, foreignObject')) return false;
-
-  return true;
-}
-
 function removeTechnicalElements(root: ParentNode): void {
+  const rootElement = root as HTMLElement;
+  if (rootElement.tagName?.toLowerCase() === 'svg') {
+    rootElement.remove();
+    return;
+  }
+
   root.querySelectorAll(TECHNICAL_ELEMENTS_SELECTOR).forEach((element) => {
     element.remove();
   });
-  root.querySelectorAll<SVGElement>('svg').forEach((element) => {
-    if (isDecorativeSvg(element)) element.remove();
-  });
+  // Inline SVG is intentionally excluded from Markdown. A page-controlled
+  // SVG can carry executable-looking XML attributes such as xlink:href, and
+  // downstream Markdown viewers may allow raw SVG even when the extension
+  // itself does not execute it.
+  root.querySelectorAll('svg').forEach((element) => element.remove());
 }
 
 function removeBoilerplateElements(root: ParentNode): void {
   root.querySelectorAll(BOILERPLATE_ELEMENTS_SELECTOR).forEach((element) => {
+    // A footer outside the article is usually site chrome, but HTML authors
+    // also use <article><footer> for sources, author notes, disclosures and
+    // other content that belongs to the document itself. Keep that content
+    // when the footer is inside an explicit semantic content boundary.
+    if (
+      element.matches('footer') &&
+      element.closest(SEMANTIC_CONTENT_BOUNDARY_SELECTOR)
+    ) {
+      return;
+    }
     element.remove();
   });
 
@@ -462,6 +503,238 @@ function normalizeUrl(
   }
 }
 
+interface SrcsetCandidate {
+  url: string;
+  width?: number;
+  density?: number;
+  order: number;
+}
+
+const SRCSET_DESCRIPTOR_RE = /^(?:(\d+(?:\.\d+)?)w|(\d+(?:\.\d+)?)x)$/iu;
+const MAX_SRCSET_LENGTH = 32 * 1024;
+
+function looksLikeSrcsetUrlStart(value: string): boolean {
+  return /^(?:[a-z][a-z\d+.-]*:|\/\/|\/|\.\.?\/)/iu.test(value);
+}
+
+/**
+ * Split a srcset without treating the comma in a data URL as a candidate
+ * separator. A comma followed by whitespace is the normal HTML spelling;
+ * descriptor-terminated candidates also allow the compact `1x,next.jpg`
+ * form. Ambiguous malformed input is left in one candidate and will be
+ * rejected by the descriptor parser rather than guessed unsafely.
+ */
+function splitSrcsetCandidates(value: string): string[] {
+  if (value.length > MAX_SRCSET_LENGTH) return [];
+
+  const candidates: string[] = [];
+  let start = 0;
+
+  for (let index = 0; index < value.length; index += 1) {
+    if (value[index] !== ',') continue;
+
+    const beforeComma = value.slice(start, index);
+    const afterComma = value.slice(index + 1);
+    const next = afterComma.trimStart();
+    const commaHasWhitespaceAfter = /^\s/u.test(afterComma);
+    const previousHasDescriptor =
+      /\s+\d+(?:\.\d+)?[wx]\s*$/iu.test(beforeComma);
+
+    if (
+      commaHasWhitespaceAfter ||
+      previousHasDescriptor ||
+      looksLikeSrcsetUrlStart(next)
+    ) {
+      if (beforeComma.trim()) candidates.push(beforeComma.trim());
+      start = index + 1;
+    }
+  }
+
+  const last = value.slice(start).trim();
+  if (last) candidates.push(last);
+  return candidates;
+}
+
+function parseSrcsetCandidate(
+  value: string,
+  order: number,
+): Omit<SrcsetCandidate, 'url'> & { rawUrl: string } | null {
+  const tokens = value.trim().split(/\s+/u);
+  if (!tokens[0] || tokens.length > 2) return null;
+
+  const rawUrl = tokens[0];
+  const descriptor = tokens[1];
+  if (!descriptor) return { rawUrl, order };
+
+  const match = SRCSET_DESCRIPTOR_RE.exec(descriptor);
+  if (!match) return null;
+
+  const width = match[1] ? Number(match[1]) : undefined;
+  const density = match[2] ? Number(match[2]) : undefined;
+  const valueNumber = width ?? density;
+  if (!valueNumber || !Number.isFinite(valueNumber) || valueNumber <= 0) {
+    return null;
+  }
+
+  return { rawUrl, width, density, order };
+}
+
+function selectSafeSrcsetSource(value: string, baseUrl: string): string | null {
+  const candidates: SrcsetCandidate[] = [];
+  splitSrcsetCandidates(value).forEach((candidate, order) => {
+    const parsed = parseSrcsetCandidate(candidate, order);
+    if (!parsed) return;
+
+    const url = normalizeUrl(
+      parsed.rawUrl,
+      baseUrl,
+      ALLOWED_RESOURCE_PROTOCOLS,
+    );
+    if (!url) return;
+
+    candidates.push({
+      url,
+      width: parsed.width,
+      density: parsed.density,
+      order: parsed.order,
+    });
+  });
+
+  if (!candidates.length) return null;
+
+  // For a Markdown export there is no browser viewport to select a
+  // responsive candidate. Prefer the highest declared resolution, while
+  // keeping source order as the deterministic tie-breaker. A descriptor-less
+  // candidate is used only when no responsive descriptor was provided.
+  const widthCandidates = candidates.filter(
+    (candidate): candidate is SrcsetCandidate & { width: number } =>
+      typeof candidate.width === 'number',
+  );
+  if (widthCandidates.length) {
+    return [...widthCandidates].sort(
+      (left, right) => right.width - left.width || left.order - right.order,
+    )[0]?.url ?? null;
+  }
+
+  const densityCandidates = candidates.filter(
+    (candidate): candidate is SrcsetCandidate & { density: number } =>
+      typeof candidate.density === 'number',
+  );
+  if (densityCandidates.length) {
+    return [...densityCandidates].sort(
+      (left, right) =>
+        right.density - left.density || left.order - right.order,
+    )[0]?.url ?? null;
+  }
+
+  return candidates[0]?.url ?? null;
+}
+
+function tableRows(table: HTMLTableElement): HTMLTableRowElement[] {
+  return Array.from(table.rows);
+}
+
+/** Match the header-row rule used by turndown-plugin-gfm. */
+function isMarkdownTableHeaderRow(
+  row: HTMLTableRowElement | null | undefined,
+): boolean {
+  if (!row) return false;
+  const parent = row.parentElement;
+  if (!parent) return false;
+  if (parent.matches('thead')) return true;
+
+  const isFirstChild = parent.firstElementChild === row;
+  const isTableOrFirstTbody =
+    parent.matches('table') ||
+    (parent.matches('tbody') &&
+      (!parent.previousElementSibling ||
+        parent.previousElementSibling.matches('thead')));
+  return (
+    isFirstChild &&
+    isTableOrFirstTbody &&
+    Array.from(row.children).every((cell) => cell.matches('th'))
+  );
+}
+
+function hasMarkdownTableHeader(table: HTMLTableElement): boolean {
+  return isMarkdownTableHeaderRow(tableRows(table)[0]);
+}
+
+/**
+ * GFM keeps headerless tables as raw outerHTML. Convert them to simple lists
+ * before Turndown so useful tabular text remains exportable without allowing
+ * page-controlled HTML attributes to reach a downstream Markdown renderer.
+ */
+function normalizeUnsafeTables(root: HTMLElement): void {
+  const rootTable = root.matches('table') ? [root as HTMLTableElement] : [];
+  const tables = [
+    ...rootTable,
+    ...Array.from(root.querySelectorAll<HTMLTableElement>('table')),
+  ].sort((left, right) => depthOf(right) - depthOf(left));
+
+  tables.forEach((table) => {
+    if (!table.parentElement || hasMarkdownTableHeader(table)) return;
+
+    const list = table.ownerDocument.createElement('ul');
+    tableRows(table).forEach((row) => {
+      const cells = Array.from(row.children).filter((cell) =>
+        cell.matches('th, td'),
+      );
+      if (!cells.length) return;
+
+      const item = table.ownerDocument.createElement('li');
+      cells.forEach((cell, index) => {
+        if (index > 0) {
+          item.appendChild(table.ownerDocument.createTextNode(' — '));
+        }
+        Array.from(cell.childNodes).forEach((child) => {
+          item.appendChild(child.cloneNode(true));
+        });
+      });
+
+      if (normalizedText(item) || item.querySelector('img')) {
+        list.appendChild(item);
+      }
+    });
+
+    if (list.children.length) {
+      table.replaceWith(list);
+      return;
+    }
+
+    const text = normalizedText(table);
+    if (text) {
+      const paragraph = table.ownerDocument.createElement('p');
+      paragraph.textContent = text;
+      table.replaceWith(paragraph);
+    } else {
+      table.remove();
+    }
+  });
+}
+
+const SAFE_EXPORT_ATTRIBUTES = new Set([
+  // Link/image title attributes are intentionally omitted: Turndown's
+  // Markdown title serializer cannot safely encode arbitrary backslashes and
+  // line breaks supplied by a page.
+  'alt',
+  'class',
+  'colspan',
+  'dir',
+  'href',
+  'lang',
+  'rowspan',
+  'src',
+  'start',
+  ANCHOR_MARKER_ATTRIBUTE,
+]);
+
+function encodeMarkdownAttributeText(value: string): string {
+  return value.replace(/[<>]/gu, (character) =>
+    character === '<' ? '&lt;' : '&gt;',
+  );
+}
+
 function sanitizeContent(root: HTMLElement, baseUrl: string): void {
   removeTechnicalElements(root);
   removeBoilerplateElements(root);
@@ -474,33 +747,71 @@ function sanitizeContent(root: HTMLElement, baseUrl: string): void {
   ];
 
   elements.forEach((element) => {
-    Array.from(element.attributes).forEach((attribute) => {
-      if (attribute.name.toLowerCase().startsWith('on')) {
-        element.removeAttribute(attribute.name);
-      }
-    });
-
-    const href = element.getAttribute('href');
+    const href = element.matches('a') ? element.getAttribute('href') : null;
     if (href !== null) {
       const normalized = normalizeUrl(href, baseUrl, ALLOWED_LINK_PROTOCOLS);
       if (normalized) element.setAttribute('href', normalized);
       else element.removeAttribute('href');
     }
 
-    const source = element.getAttribute('src');
-    if (source !== null) {
-      const normalized = normalizeUrl(
-        source,
-        baseUrl,
-        ALLOWED_RESOURCE_PROTOCOLS,
-      );
-      if (normalized) element.setAttribute('src', normalized);
-      else element.removeAttribute('src');
+    const source = element.matches('img') ? element.getAttribute('src') : null;
+    const normalizedSource = source === null
+      ? null
+      : normalizeUrl(source, baseUrl, ALLOWED_RESOURCE_PROTOCOLS);
+    const srcset = element.getAttribute('srcset');
+    const normalizedSrcset =
+      element.matches('img') && srcset !== null
+        ? selectSafeSrcsetSource(srcset, baseUrl)
+        : null;
+
+    if (normalizedSource) {
+      element.setAttribute('src', normalizedSource);
+    } else if (normalizedSrcset) {
+      // Use srcset as a safe fallback for responsive images that do not have
+      // a usable src. The raw srcset is always removed below.
+      element.setAttribute('src', normalizedSrcset);
+    } else if (source !== null) {
+      element.removeAttribute('src');
     }
 
     element.removeAttribute('srcset');
     element.removeAttribute('style');
+
+    for (const attributeName of ['alt']) {
+      const value = element.getAttribute(attributeName);
+      if (value !== null) {
+        element.setAttribute(
+          attributeName,
+          encodeMarkdownAttributeText(value),
+        );
+      }
+    }
+
+    const start = element.getAttribute('start');
+    if (start !== null && !/^\d+$/u.test(start)) {
+      element.removeAttribute('start');
+    }
+
+    const align = element.getAttribute('align');
+    if (align !== null && !/^(?:left|right|center)$/iu.test(align)) {
+      element.removeAttribute('align');
+    }
+
+    for (const attributeName of ['colspan', 'rowspan']) {
+      const value = element.getAttribute(attributeName);
+      if (value !== null && !/^\d+$/u.test(value)) {
+        element.removeAttribute(attributeName);
+      }
+    }
+
+    Array.from(element.attributes).forEach((attribute) => {
+      if (!SAFE_EXPORT_ATTRIBUTES.has(attribute.name.toLowerCase())) {
+        element.removeAttribute(attribute.name);
+      }
+    });
   });
+
+  normalizeUnsafeTables(root);
 }
 
 interface ContentStats {
@@ -1612,10 +1923,12 @@ function fallbackContent(document: Document): HTMLElement | null {
     document.body;
 
   if (!root) return null;
-  return cloneAndSanitize(root, document.location.href);
+  return cloneAndSanitize(root, documentBaseUrl(document));
 }
 
 function extractHtml(document: Document): string {
+  const baseUrl = documentBaseUrl(document);
+
   // Readability mutates the document it receives. Keep a pristine sanitized
   // clone for anchor/boundary analysis and a second clone for parsing.
   const documentClone = document.cloneNode(true) as Document;
@@ -1646,20 +1959,20 @@ function extractHtml(document: Document): string {
       ? scopedContent
       : fullContent;
     readabilityTitle = primaryContent.title || fullContent.title;
-    contentRoot = cloneAndSanitize(primaryContent.root, document.location.href);
+    contentRoot = cloneAndSanitize(primaryContent.root, baseUrl);
 
     contentRoot =
       findExpandedContent(
         documentClone,
         contentRoot,
-        document.location.href,
+        baseUrl,
       ) ?? contentRoot;
   }
 
   contentRoot ??= fallbackContent(documentClone);
   if (!contentRoot) throw new Error('NO_CONTENT');
 
-  sanitizeContent(contentRoot, document.location.href);
+  sanitizeContent(contentRoot, baseUrl);
   if (!textLength(contentRoot)) throw new Error('NO_CONTENT');
 
   ensurePrimaryHeading(
@@ -1667,10 +1980,49 @@ function extractHtml(document: Document): string {
     extractPrimaryHeading(documentClone, contentRoot, readabilityTitle),
   );
 
-  return contentRoot.innerHTML;
+  const html = contentRoot.innerHTML;
+  if (html.length > MAX_SANITIZED_HTML_LENGTH) {
+    throw new Error(RESOURCE_LIMIT_ERROR);
+  }
+  return html;
+}
+
+const HIGHLIGHTED_CODE_BLOCK_RE = /highlight-(?:text|source)-([a-z0-9]+)/u;
+
+function safeHighlightedCodeBlockRule(): TurndownService.Rule {
+  return {
+    filter: (node) => {
+      const firstChild = node.firstChild;
+      return (
+        node.nodeName === 'DIV' &&
+        HIGHLIGHTED_CODE_BLOCK_RE.test(node.className) &&
+        firstChild?.nodeName === 'PRE'
+      );
+    },
+    replacement: (_content, node, options) => {
+      const className = node.className || '';
+      const language = HIGHLIGHTED_CODE_BLOCK_RE.exec(className)?.[1] ?? '';
+      const code = node.firstChild?.textContent ?? '';
+      const fenceChar = options.fence?.startsWith('~') ? '~' : '`';
+      const fencePattern = new RegExp(`${fenceChar}{3,}`, 'gu');
+      let fenceSize = 3;
+
+      for (const match of code.matchAll(fencePattern)) {
+        fenceSize = Math.max(fenceSize, match[0].length + 1);
+      }
+
+      const fence = fenceChar.repeat(fenceSize);
+      const normalizedCode = code.replace(/\r?\n$/u, '');
+      return `\n\n${fence}${language}\n${normalizedCode}\n${fence}\n\n`;
+    },
+  };
 }
 
 function convertToMarkdown(html: string): string {
+  if (html.length > MAX_SANITIZED_HTML_LENGTH) {
+    throw new Error(RESOURCE_LIMIT_ERROR);
+  }
+
   const container = document.createElement('div');
   container.innerHTML = html;
 
@@ -1684,10 +2036,22 @@ function convertToMarkdown(html: string): string {
     strongDelimiter: '**',
     linkStyle: 'inlined',
   });
+  const defaultEscape = turndown.escape.bind(turndown);
+  turndown.escape = (value: string): string =>
+    defaultEscape(value).replace(/[<>]/gu, (character) =>
+      character === '<' ? '&lt;' : '&gt;',
+    );
   turndown.use(gfm);
+  // turndown-plugin-gfm's highlighted-code rule uses a fixed triple-backtick
+  // fence. Override it after registering GFM so page-controlled code cannot
+  // close the fence and turn following text into Markdown or raw HTML/SVG.
+  turndown.addRule('safeHighlightedCodeBlock', safeHighlightedCodeBlockRule());
 
   const markdown = turndown.turndown(container).trim();
   if (!markdown) throw new Error('NO_CONTENT');
+  if (markdown.length > MAX_MARKDOWN_LENGTH) {
+    throw new Error(RESOURCE_LIMIT_ERROR);
+  }
   return `${markdown}\n`;
 }
 
@@ -1709,11 +2073,14 @@ function selectionContainer(document: Document): HTMLElement | null {
   if (!document.contains(range.commonAncestorContainer)) return null;
 
   const container = document.createElement('div');
-  container.appendChild(range.cloneContents());
+  const fragment = range.cloneContents();
+  assertNodeWithinResourceBudget(fragment);
+  container.appendChild(fragment);
   return container;
 }
 
 export function getSelectionState(): SelectionState {
+  assertDocumentWithinResourceBudget(document);
   const container = selectionContainer(document);
   if (!container) return { hasSelection: false, textLength: 0 };
 
@@ -1728,7 +2095,7 @@ function processSelectionHtml(document: Document): string {
   const container = selectionContainer(document);
   if (!container) throw new Error('NO_SELECTION');
 
-  sanitizeContent(container, document.location.href);
+  sanitizeContent(container, documentBaseUrl(document));
   if (
     !textLength(container) &&
     !container.querySelector('img, table, pre, ul, ol, blockquote')
@@ -1754,7 +2121,9 @@ function processedPage(
 
 /** Entry point executed once in the active tab's isolated world. */
 export function processCurrentPage(): ProcessedPage {
-  const metadata = extractMetadata(document, document.location.href);
+  assertDocumentWithinResourceBudget(document);
+  const pageUrl = document.location.href;
+  const metadata = extractMetadata(document, pageUrl, documentBaseUrl(document));
   const html = extractHtml(document);
   const markdown = convertToMarkdown(html);
   return {
@@ -1764,7 +2133,9 @@ export function processCurrentPage(): ProcessedPage {
 
 /** Export only the user's current DOM selection without adding the page H1. */
 export function processCurrentSelection(): ProcessedPage {
-  const metadata = extractMetadata(document, document.location.href);
+  assertDocumentWithinResourceBudget(document);
+  const pageUrl = document.location.href;
+  const metadata = extractMetadata(document, pageUrl, documentBaseUrl(document));
   const markdown = convertToMarkdown(processSelectionHtml(document));
   return processedPage(metadata, markdown, 'selection');
 }

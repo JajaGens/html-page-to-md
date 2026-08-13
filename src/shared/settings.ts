@@ -115,7 +115,7 @@ export function validateSubfolder(subfolder: string): ValidationResult {
 
   const segments = normalized
     .split('/')
-    .map((segment) => safeSubfolderSegment(segment))
+    .map((segment) => protectReservedName(safeSubfolderSegment(segment)))
     .filter(Boolean);
   if (!segments.length) return { value: '' };
   if (segments.some((segment) => segment === '.' || segment === '..')) {

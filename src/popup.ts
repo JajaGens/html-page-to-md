@@ -18,6 +18,7 @@ import {
   processTab,
 } from './shared/tab-processing';
 import { markdownPreview } from './shared/markdown';
+import { RESOURCE_LIMIT_ERROR } from './shared/limits';
 import type { ExportSettings, ProcessedPage } from './shared/types';
 
 const status = requiredElement<HTMLParagraphElement>('#status');
@@ -91,6 +92,9 @@ function mapError(error: unknown): string {
   }
   if (message.includes('NO_CONTENT')) {
     return 'Не удалось найти основной контент страницы.';
+  }
+  if (message.includes(RESOURCE_LIMIT_ERROR)) {
+    return 'Страница слишком большая для безопасной обработки.';
   }
   if (message.includes('PROCESSOR_')) {
     return 'Не удалось обработать страницу. Попробуйте повторить.';

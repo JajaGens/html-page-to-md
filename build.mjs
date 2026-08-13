@@ -15,6 +15,11 @@ await Promise.all([
   copyFile(resolve('./src/popup.css'), resolve('./dist/popup.css')),
   copyFile(resolve('./src/offscreen.html'), resolve('./dist/offscreen.html')),
   copyFile(resolve('./src/icon.png'), resolve('./dist/icon.png')),
+  copyFile(resolve('./LICENSE'), resolve('./dist/LICENSE')),
+  copyFile(
+    resolve('./THIRD_PARTY_LICENSES.md'),
+    resolve('./dist/THIRD_PARTY_LICENSES.md'),
+  ),
 ]);
 
 const entries = [

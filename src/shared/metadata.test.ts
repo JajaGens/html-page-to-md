@@ -48,4 +48,19 @@ describe('extractMetadata', () => {
       canonical: '',
     });
   });
+
+  it('resolves canonical URLs against the document base URI when provided', () => {
+    document.head.innerHTML = `
+      <base href="https://cdn.example.test/articles/">
+      <link rel="canonical" href="shakshuka">
+    `;
+
+    expect(
+      extractMetadata(
+        document,
+        'https://example.test/recipes/shakshuka?ref=home',
+        document.baseURI,
+      ).canonical,
+    ).toBe('https://cdn.example.test/articles/shakshuka');
+  });
 });

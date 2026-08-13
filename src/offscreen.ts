@@ -6,6 +6,7 @@ import type {
   OffscreenDownloadMessage,
   OffscreenDownloadResponse,
 } from './shared/messages';
+import { assertMarkdownFileWithinLimit } from './shared/limits';
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
   const request = message as Partial<OffscreenDownloadMessage>;
@@ -16,6 +17,7 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
   void (async (): Promise<void> => {
     let blobUrl = '';
     try {
+      assertMarkdownFileWithinLimit(request.content as string);
       blobUrl = URL.createObjectURL(
         new Blob([request.content as string], {
           type: 'text/markdown;charset=utf-8',

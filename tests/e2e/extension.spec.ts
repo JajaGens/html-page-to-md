@@ -13,6 +13,11 @@ test.describe('built extension', () => {
     ) as Record<string, unknown>;
     const popup = await readFile(path.join(extensionDir, 'popup.html'), 'utf8');
     const processor = await readFile(path.join(extensionDir, 'processor.js'), 'utf8');
+    const license = await readFile(path.join(extensionDir, 'LICENSE'), 'utf8');
+    const thirdPartyLicenses = await readFile(
+      path.join(extensionDir, 'THIRD_PARTY_LICENSES.md'),
+      'utf8',
+    );
 
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.permissions).toEqual(
@@ -49,6 +54,9 @@ test.describe('built extension', () => {
     expect(background).toContain('download-page-markdown');
     expect(background).toContain('offscreen.html');
     expect(processor.length).toBeGreaterThan(1000);
+    expect(license).toContain('PolyForm Noncommercial License 1.0.0');
+    expect(thirdPartyLicenses).toContain('# Third-party licenses');
+    expect(thirdPartyLicenses).toContain('@mozilla/readability');
   });
 
   test('processes a rendered article in Chromium without changing the page', async ({
