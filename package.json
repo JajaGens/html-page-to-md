@@ -4,7 +4,7 @@
   "private": false,
   "description": "A lightweight Chromium extension that saves the main content of a page as Markdown.",
   "author": "JajaGens",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/JajaGens/html-page-to-md.git"
