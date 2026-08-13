@@ -39,7 +39,9 @@ body {
 .actions,
 .secondary-actions,
 .preview,
-.shortcut-row {
+.shortcut-row,
+.developer-card,
+.developer-contacts {
   min-width: 0;
   max-width: 100%;
 }
@@ -375,5 +377,48 @@ button:disabled {
 }
 
 .link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.developer-card {
+  display: grid;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid #dadce0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (prefers-color-scheme: dark) {
+  .developer-card {
+    border-color: #5f6368;
+  }
+}
+
+.developer-label {
+  color: #5f6368;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.developer-name {
+  font-size: 12px;
+}
+
+.developer-contacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.developer-contacts a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.developer-contacts a:hover {
   text-decoration: underline;
 }

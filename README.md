@@ -6,6 +6,8 @@
 Лицензия: **PolyForm Noncommercial License 1.0.0**  
 Коммерческое использование запрещено без письменного разрешения автора.
 
+Контакты разработчика: [Telegram @JajaGens](https://t.me/JajaGens) · [jajagens.io@gmail.com](mailto:jajagens.io@gmail.com)
+
 > Это публичный исходный проект, но не OSI-approved open-source проект: лицензия разрешает только некоммерческое использование.
 
 ## Возможности

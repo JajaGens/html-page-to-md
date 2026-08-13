@@ -28,6 +28,10 @@ test.describe('built extension', () => {
     expect(popup).toContain('articles/2026');
     expect(popup).not.toContain('showDirectoryPicker');
     expect(popup).toContain('token-slug');
+    expect(popup).toContain('JajaGens');
+    expect(popup).toContain('@JajaGens');
+    expect(popup).toContain('jajagens.io@gmail.com');
+    expect(popup).toContain('https://t.me/JajaGens');
     expect(manifest.background).toEqual({ service_worker: 'background.js' });
     expect(manifest.commands).toHaveProperty('download-page-markdown');
     expect(manifest.permissions).toEqual(
