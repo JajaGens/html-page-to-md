@@ -1,0 +1,54 @@
+JajaGens Non-Commercial License v1.0
+
+Copyright (c) 2026 JajaGens
+
+This license is not an OSI-approved open source license.
+
+1. Grant of permission
+
+Subject to the terms of this license, JajaGens grants you a worldwide,
+non-exclusive, royalty-free license to use, copy, study, modify, and
+redistribute this project and derivative works of this project solely for
+Non-Commercial Purposes.
+
+2. Non-Commercial Purposes
+
+"Non-Commercial Purposes" means purposes that are not primarily intended for
+or directed toward commercial advantage or monetary compensation. This
+includes personal use, education, research, evaluation, and non-commercial
+open-source development.
+
+3. Commercial use prohibited
+
+You may not use, sell, offer, sublicense, host, provide as a service, bundle,
+distribute, or otherwise exploit this project or a derivative work for a
+Commercial Purpose without prior written permission from JajaGens.
+
+Commercial permission may be requested from the copyright holder through the
+project repository:
+https://github.com/JajaGens/html-page-to-md
+
+4. Conditions
+
+When redistributing this project or a derivative work, you must:
+
+  a. retain this license;
+  b. retain the copyright notice for JajaGens;
+  c. clearly state that your distribution is based on this project; and
+  d. preserve the non-commercial restriction unless you have written
+     permission from JajaGens.
+
+5. Third-party components
+
+Third-party dependencies are not relicensed by this document. They remain
+under their respective licenses, listed in THIRD_PARTY_LICENSES.md. If a
+third-party license grants broader rights than this license, those rights
+apply only to that third-party component and not to the original project code.
+
+6. No warranty
+
+THE PROJECT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+JajaGens BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM,
+OUT OF, OR IN CONNECTION WITH THE PROJECT OR THE USE OF THE PROJECT.

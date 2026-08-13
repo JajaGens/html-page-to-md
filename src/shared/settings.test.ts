@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_EXPORT_SETTINGS,
+  downloadPath,
+  filenameTokenValues,
+  filenameForMetadata,
+  loadExportSettings,
+  normalizeExportSettings,
+  saveExportSettings,
+  SETTINGS_KEY,
+  validateFilenameTemplate,
+  validateSubfolder,
+} from './settings';
+import type { PageMetadata } from './types';
+
+const metadata: PageMetadata = {
+  url: 'https://www.example.com/articles/My%20Page',
+  metaTitle: 'Заголовок: тест / сайт',
+  metaDescription: '',
+  metaKeywords: '',
+  canonical: '',
+};
+
+describe('export settings', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('expands all supported filename tokens', () => {
+    expect(
+      filenameForMetadata(metadata, '{date}-{domain}-{slug}-{title}.md', new Date(2026, 7, 13)),
+    ).toBe('2026-08-13-example.com-my-page-Заголовок-тест-сайт.md');
+  });
+
+  it('rejects unknown tokens and paths in filename templates', () => {
+    expect(validateFilenameTemplate('{unknown}.md').error).toBeTruthy();
+    expect(validateFilenameTemplate('{unknown-token}.md').error).toBeTruthy();
+    expect(validateFilenameTemplate('../{slug}.md').error).toBeTruthy();
+    expect(validateFilenameTemplate('{slug}').value).toBe('{slug}');
+  });
+
+  it('falls back to safe defaults for corrupted settings', () => {
+    expect(normalizeExportSettings({ filenameTemplate: '{wat}', subfolder: '../x' })).toEqual(
+      DEFAULT_EXPORT_SETTINGS,
+    );
+    expect(downloadPath(metadata, DEFAULT_EXPORT_SETTINGS)).toBe('my-page.md');
+    expect(normalizeExportSettings({ filenameTemplate: '{slug}', subfolder: 'notes' })).toEqual({
+      version: 1,
+      filenameTemplate: '{slug}',
+      subfolder: 'notes',
+    });
+    expect(filenameForMetadata(metadata, 'CON.md')).toBe('page-CON.md');
+    expect(filenameForMetadata({ ...metadata, metaTitle: '' }, '{title}.md')).toBe(
+      'untitled.md',
+    );
+    expect(filenameForMetadata(metadata, '...md')).toBe('untitled.md');
+  });
+
+  it('validates and normalizes a relative Downloads subfolder', () => {
+    expect(validateSubfolder('articles\\2026').value).toBe('articles/2026');
+    expect(validateSubfolder('Новости нашенька').value).toBe('Новости нашенька');
+    expect(validateSubfolder('Новости  нашенька').value).toBe('Новости  нашенька');
+    expect(validateSubfolder('../private').error).toBeTruthy();
+    expect(validateSubfolder('/absolute').error).toBeTruthy();
+    expect(validateSubfolder('https://example.com').error).toBeTruthy();
+    expect(downloadPath(metadata, {
+      version: 1,
+      filenameTemplate: '{slug}.md',
+      subfolder: 'articles/2026',
+    })).toBe('articles/2026/my-page.md');
+    expect(downloadPath(metadata, {
+      version: 1,
+      filenameTemplate: '{slug}.md',
+      subfolder: 'Новости нашенька',
+    })).toBe('Новости нашенька/my-page.md');
+  });
+
+  it('resolves token values for the filename explanation UI', () => {
+    expect(filenameTokenValues(metadata, new Date(2026, 7, 13))).toEqual({
+      slug: 'my-page',
+      title: 'Заголовок: тест / сайт',
+      domain: 'example.com',
+      date: '2026-08-13',
+    });
+  });
+
+  it('loads and saves settings through chrome.storage.local', async () => {
+    const get = vi.fn().mockResolvedValue({
+      [SETTINGS_KEY]: { filenameTemplate: '{date}-{slug}', subfolder: 'notes' },
+    });
+    const set = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('chrome', { storage: { local: { get, set } } });
+
+    await expect(loadExportSettings()).resolves.toEqual({
+      version: 1,
+      filenameTemplate: '{date}-{slug}',
+      subfolder: 'notes',
+    });
+    await saveExportSettings({
+      version: 1,
+      filenameTemplate: '{slug}.md',
+      subfolder: 'articles/2026',
+    });
+    expect(set).toHaveBeenCalledWith({
+      [SETTINGS_KEY]: {
+        version: 1,
+        filenameTemplate: '{slug}.md',
+        subfolder: 'articles/2026',
+      },
+    });
+  });
+});

@@ -1,0 +1,42 @@
+{
+  "name": "page-to-markdown-extension",
+  "version": "0.1.0",
+  "private": false,
+  "description": "A lightweight Chromium extension that saves the main content of a page as Markdown.",
+  "author": "JajaGens",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JajaGens/html-page-to-md.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JajaGens/html-page-to-md/issues"
+  },
+  "homepage": "https://github.com/JajaGens/html-page-to-md#readme",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run build && playwright test",
+    "clean": "node -e \"import('node:fs/promises').then(({rm}) => rm('dist', {recursive: true, force: true}))\""
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "@types/chrome": "^0.0.270",
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22.10.2",
+    "@types/turndown": "^5.0.6",
+    "esbuild": "^0.24.2",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

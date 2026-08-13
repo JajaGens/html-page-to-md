@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Page to Markdown</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup" aria-labelledby="title">
+      <header class="popup-header">
+        <h1 id="title">Page to Markdown</h1>
+        <p class="subtitle">Сохрани основной контент страницы в формате Markdown.</p>
+      </header>
+
+      <p id="status" class="status" role="status" aria-live="polite">Подготавливаю страницу…</p>
+
+      <section id="result-section" class="result" aria-label="Результат" hidden>
+        <div class="stats" aria-label="Статистика Markdown">
+          <span id="character-count">0 символов</span>
+          <span aria-hidden="true">·</span>
+          <span id="heading-count">0 заголовков</span>
+        </div>
+        <pre id="preview" class="preview" aria-label="Предпросмотр Markdown"></pre>
+      </section>
+
+      <section class="actions" aria-label="Действия">
+        <button id="download-button" class="button button-primary" type="button" disabled>
+          Скачать
+        </button>
+        <div class="secondary-actions">
+          <button id="copy-button" class="button button-secondary" type="button" disabled>
+            Скопировать Markdown
+          </button>
+          <button id="selection-button" class="button button-secondary" type="button" disabled>
+            Скачать выделенный текст в .md
+          </button>
+        </div>
+        <button id="retry-button" class="button button-secondary" type="button" hidden>
+          Повторить
+        </button>
+      </section>
+
+      <details class="settings">
+        <summary>Настройки</summary>
+        <div class="settings-content">
+          <label for="filename-template">Шаблон имени файла</label>
+          <input id="filename-template" type="text" autocomplete="off" spellcheck="false" />
+          <details class="token-help">
+            <summary>Токены: {slug}, {title}, {domain}, {date}</summary>
+            <dl class="token-list">
+              <div>
+                <dt>{slug}</dt>
+                <dd id="token-slug">—</dd>
+              </div>
+              <div>
+                <dt>{title}</dt>
+                <dd id="token-title">—</dd>
+              </div>
+              <div>
+                <dt>{domain}</dt>
+                <dd id="token-domain">—</dd>
+              </div>
+              <div>
+                <dt>{date}</dt>
+                <dd id="token-date">—</dd>
+              </div>
+            </dl>
+            <p class="filename-preview">
+              Имя файла сейчас:
+              <code id="filename-preview">—</code>
+            </p>
+          </details>
+          <p id="filename-error" class="field-error" role="alert"></p>
+
+          <label for="subfolder">Папка внутри Downloads</label>
+          <input
+            id="subfolder"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="например, articles/2026"
+          />
+          <p class="field-help">Относительный путь внутри Downloads. Например: <code>articles/2026</code>.</p>
+          <p id="subfolder-error" class="field-error" role="alert"></p>
+
+          <button id="save-settings-button" class="button button-secondary" type="button">
+            Сохранить настройки
+          </button>
+          <p id="settings-status" class="settings-status" role="status" aria-live="polite"></p>
+
+          <div class="shortcut-row">
+            <div>
+              <span class="shortcut-label">Горячая клавиша</span>
+              <span id="shortcut-value" class="shortcut-value">Загрузка…</span>
+            </div>
+            <button id="shortcut-button" class="link-button" type="button">Настроить</button>
+          </div>
+        </div>
+      </details>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
