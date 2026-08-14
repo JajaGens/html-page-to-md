@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Page to Markdown",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Save the main content of the current page as readable Markdown. Developed by JajaGens for non-commercial use.",
   "author": "JajaGens",
   "minimum_chrome_version": "110",
@@ -13,7 +13,12 @@
     "contextMenus",
     "notifications",
     "offscreen",
-    "clipboardWrite"
+    "clipboardWrite",
+    "alarms"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js"

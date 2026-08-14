@@ -10,6 +10,7 @@ export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
   version: 1,
   filenameTemplate: '{slug}.md',
   subfolder: '',
+  batchSubfolder: 'batch',
 };
 
 const TOKEN_RE = /\{([^{}]*)\}/gu;
@@ -135,10 +136,17 @@ export function normalizeExportSettings(value: unknown): ExportSettings {
   const subfolderResult = validateSubfolder(
     typeof candidate.subfolder === 'string' ? candidate.subfolder : '',
   );
+  const batchSubfolderResult = validateSubfolder(
+    typeof candidate.batchSubfolder === 'string'
+      ? candidate.batchSubfolder
+      : DEFAULT_EXPORT_SETTINGS.batchSubfolder,
+  );
   return {
     version: 1,
     filenameTemplate: templateResult.value ?? DEFAULT_EXPORT_SETTINGS.filenameTemplate,
     subfolder: subfolderResult.value ?? '',
+    batchSubfolder:
+      batchSubfolderResult.value ?? DEFAULT_EXPORT_SETTINGS.batchSubfolder,
   };
 }
 

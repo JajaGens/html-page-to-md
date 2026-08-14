@@ -52,12 +52,26 @@ describe('export settings', () => {
       version: 1,
       filenameTemplate: '{slug}',
       subfolder: 'notes',
+      batchSubfolder: 'batch',
     });
     expect(filenameForMetadata(metadata, 'CON.md')).toBe('page-CON.md');
     expect(filenameForMetadata({ ...metadata, metaTitle: '' }, '{title}.md')).toBe(
       'untitled.md',
     );
     expect(filenameForMetadata(metadata, '...md')).toBe('untitled.md');
+  });
+
+  it('uses a separate batch folder and keeps old settings compatible', () => {
+    expect(DEFAULT_EXPORT_SETTINGS.batchSubfolder).toBe('batch');
+    expect(normalizeExportSettings({
+      filenameTemplate: '{slug}.md',
+      subfolder: '',
+    }).batchSubfolder).toBe('batch');
+    expect(normalizeExportSettings({
+      filenameTemplate: '{slug}.md',
+      subfolder: '',
+      batchSubfolder: 'articles\\2026',
+    }).batchSubfolder).toBe('articles/2026');
   });
 
   it('validates and normalizes a relative Downloads subfolder', () => {
@@ -75,11 +89,13 @@ describe('export settings', () => {
       version: 1,
       filenameTemplate: '{slug}.md',
       subfolder: 'articles/2026',
+      batchSubfolder: 'batch',
     })).toBe('articles/2026/my-page.md');
     expect(downloadPath(metadata, {
       version: 1,
       filenameTemplate: '{slug}.md',
       subfolder: 'Новости нашенька',
+      batchSubfolder: 'batch',
     })).toBe('Новости нашенька/my-page.md');
   });
 
@@ -103,17 +119,20 @@ describe('export settings', () => {
       version: 1,
       filenameTemplate: '{date}-{slug}',
       subfolder: 'notes',
+      batchSubfolder: 'batch',
     });
     await saveExportSettings({
       version: 1,
       filenameTemplate: '{slug}.md',
       subfolder: 'articles/2026',
+      batchSubfolder: 'batch',
     });
     expect(set).toHaveBeenCalledWith({
       [SETTINGS_KEY]: {
         version: 1,
         filenameTemplate: '{slug}.md',
         subfolder: 'articles/2026',
+        batchSubfolder: 'batch',
       },
     });
   });

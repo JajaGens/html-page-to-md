@@ -41,6 +41,53 @@
         </button>
       </section>
 
+      <section class="batch-section" aria-labelledby="batch-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="batch-title">Пакетный экспорт</h2>
+            <p class="field-help">Сохранить несколько вкладок в отдельную папку Downloads.</p>
+          </div>
+          <span id="batch-limit" class="section-badge">до 50</span>
+        </div>
+
+        <p id="batch-permission-message" class="field-help">
+          Для списка вкладок нужно одноразово разрешить доступ к обычным сайтам.
+        </p>
+        <div class="batch-toolbar">
+          <button id="batch-permission-button" class="button button-secondary" type="button">
+            Разрешить доступ и показать вкладки
+          </button>
+          <button id="batch-refresh-button" class="button button-secondary" type="button" hidden>
+            Обновить список
+          </button>
+        </div>
+
+        <div id="batch-picker" class="batch-picker" hidden>
+          <label class="select-all-row">
+            <input id="batch-select-all" type="checkbox" />
+            <span>Выбрать все доступные вкладки</span>
+          </label>
+          <div id="batch-tabs" class="batch-tabs" aria-label="Вкладки для пакетного экспорта"></div>
+          <p id="batch-selection-status" class="field-help">Выбрано: 0</p>
+          <button id="batch-start-button" class="button button-primary" type="button" disabled>
+            Скачать выбранные вкладки
+          </button>
+          <div id="batch-progress" class="batch-progress" hidden>
+            <div class="progress-label-row">
+              <span id="batch-progress-text">Обработано: 0 из 0</span>
+              <span id="batch-progress-percent">0%</span>
+            </div>
+            <progress id="batch-progress-bar" max="1" value="0"></progress>
+          </div>
+        </div>
+
+        <section id="batch-report" class="batch-report" aria-live="polite" hidden>
+          <h3>Последний отчёт</h3>
+          <p id="batch-report-summary" class="field-help"></p>
+          <ul id="batch-report-list" class="batch-report-list"></ul>
+        </section>
+      </section>
+
       <details class="settings">
         <summary>Настройки</summary>
         <div class="settings-content">
@@ -83,6 +130,17 @@
           />
           <p class="field-help">Относительный путь внутри Downloads. Например: <code>articles/2026</code>.</p>
           <p id="subfolder-error" class="field-error" role="alert"></p>
+
+          <label for="batch-subfolder">Папка для пакетного экспорта</label>
+          <input
+            id="batch-subfolder"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="например, batch или articles/2026"
+          />
+          <p class="field-help">Относительный путь внутри Downloads. По умолчанию: <code>batch</code>.</p>
+          <p id="batch-subfolder-error" class="field-error" role="alert"></p>
 
           <button id="save-settings-button" class="button button-secondary" type="button">
             Сохранить настройки

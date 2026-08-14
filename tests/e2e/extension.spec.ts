@@ -24,6 +24,9 @@ test.describe('built extension', () => {
       expect.arrayContaining(['activeTab', 'scripting', 'downloads']),
     );
     expect(manifest.permissions).not.toContain('<all_urls>');
+    expect(manifest.optional_host_permissions).toEqual(
+      expect.arrayContaining(['http://*/*', 'https://*/*']),
+    );
     expect(popup).toContain('Скачать');
     expect(popup).toContain('Скопировать Markdown');
     expect(popup).toContain('Скачать выделенный текст в .md');
@@ -31,6 +34,10 @@ test.describe('built extension', () => {
     expect(popup).toContain('Папка внутри Downloads');
     expect(popup).toContain('id="subfolder"');
     expect(popup).toContain('articles/2026');
+    expect(popup).toContain('Пакетный экспорт');
+    expect(popup).toContain('batch-subfolder');
+    expect(popup).toContain('Скачать выбранные вкладки');
+    expect(popup).toContain('batch-report');
     expect(popup).not.toContain('showDirectoryPicker');
     expect(popup).toContain('token-slug');
     expect(popup).toContain('JajaGens');
@@ -45,6 +52,7 @@ test.describe('built extension', () => {
         'contextMenus',
         'notifications',
         'offscreen',
+        'alarms',
       ]),
     );
     expect(await readFile(path.join(extensionDir, 'offscreen.html'), 'utf8')).toContain(
@@ -53,6 +61,9 @@ test.describe('built extension', () => {
     const background = await readFile(path.join(extensionDir, 'background.js'), 'utf8');
     expect(background).toContain('download-page-markdown');
     expect(background).toContain('offscreen.html');
+    expect(background).toContain('batch-start');
+    expect(background).toContain('batch-progress');
+    expect(background).toContain('batch-complete');
     expect(processor.length).toBeGreaterThan(1000);
     expect(license).toContain('PolyForm Noncommercial License 1.0.0');
     expect(thirdPartyLicenses).toContain('# Third-party licenses');

@@ -1,6 +1,6 @@
 {
   "name": "page-to-markdown-extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "A lightweight Chromium extension that saves the main content of a page as Markdown.",
   "author": "JajaGens",
