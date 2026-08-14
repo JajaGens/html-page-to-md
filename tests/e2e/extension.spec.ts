@@ -59,8 +59,16 @@ test.describe('built extension', () => {
       'offscreen.js',
     );
     const background = await readFile(path.join(extensionDir, 'background.js'), 'utf8');
+    const offscreen = await readFile(path.join(extensionDir, 'offscreen.js'), 'utf8');
     expect(background).toContain('download-page-markdown');
     expect(background).toContain('offscreen.html');
+    expect(background).toContain('offscreen-ready');
+    expect(background).toContain('create-markdown-blob');
+    expect(background).toContain('downloads.download');
+    expect(offscreen).toContain('create-markdown-blob');
+    expect(offscreen).toContain('offscreen-ready');
+    expect(offscreen).toContain('revoke-markdown-blob');
+    expect(offscreen).not.toContain('downloads.download');
     expect(background).toContain('batch-start');
     expect(background).toContain('batch-progress');
     expect(background).toContain('batch-complete');

@@ -1,15 +1,27 @@
 import type { BatchReport } from './types';
 
-export interface OffscreenDownloadMessage {
-  type: 'download-markdown';
-  content: string;
-  filename: string;
+export interface OffscreenReadyMessage {
+  type: 'offscreen-ready';
 }
 
-export interface OffscreenDownloadResponse {
+export interface OffscreenReadyResponse {
   ok: boolean;
-  downloadId?: number;
+}
+
+export interface OffscreenCreateBlobMessage {
+  type: 'create-markdown-blob';
+  content: string;
+}
+
+export interface OffscreenCreateBlobResponse {
+  ok: boolean;
+  blobUrl?: string;
   error?: string;
+}
+
+export interface OffscreenRevokeBlobMessage {
+  type: 'revoke-markdown-blob';
+  blobUrl: string;
 }
 
 export interface BatchStartMessage {

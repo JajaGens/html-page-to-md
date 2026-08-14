@@ -130,7 +130,7 @@ npm run build
 4. Readability выбирает основной контент;
 5. структурные эвристики удаляют технический и навигационный шум;
 6. Turndown и GFM преобразуют очищенный HTML в Markdown;
-7. popup или offscreen-документ формирует Blob и запускает скачивание.
+7. offscreen-документ формирует Blob URL, service worker запускает скачивание через `chrome.downloads`, затем offscreen освобождает URL.
 
 Ключевые зависимости:
 
@@ -174,7 +174,7 @@ Processor имеет ограничение размера production bundle. С
 - optional host permissions `http://*/*`, `https://*/*` — доступ к выбранным вкладкам только для пакетного экспорта; API `chrome.permissions` проверяет и запрашивает их во время действия пользователя;
 - `contextMenus` — пункты контекстного меню;
 - `notifications` — сообщения быстрых действий;
-- `offscreen` — скачивание из service worker;
+- `offscreen` — создание Blob URL в service worker download flow;
 - `alarms` — восстановление незавершённой пакетной очереди после перезапуска service worker;
 - `clipboardWrite` — копирование Markdown.
 

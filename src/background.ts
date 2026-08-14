@@ -26,8 +26,11 @@ import type {
   BatchProgressMessage,
   BatchStartMessage,
   BatchStartResponse,
-  OffscreenDownloadMessage,
-  OffscreenDownloadResponse,
+  OffscreenCreateBlobMessage,
+  OffscreenCreateBlobResponse,
+  OffscreenReadyMessage,
+  OffscreenReadyResponse,
+  OffscreenRevokeBlobMessage,
 } from './shared/messages';
 import type {
   BatchReport,
@@ -42,6 +45,8 @@ const SELECTION_MENU_ID = 'download-selection-markdown';
 const COMMAND_ID = 'download-page-markdown';
 const OFFSCREEN_URL = 'offscreen.html';
 const NOTIFICATION_ICON = 'icon.png';
+const OFFSCREEN_READY_ATTEMPTS = 24;
+const OFFSCREEN_READY_DELAY_MS = 25;
 let contextMenusPromise: Promise<void> | null = null;
 let quickDownloadQueue: Promise<void> = Promise.resolve();
 let offscreenDownloadQueue: Promise<void> = Promise.resolve();
@@ -66,6 +71,9 @@ function displayError(error: unknown): string {
   if (message.includes('No tab with id') || message.includes('tab was closed')) {
     return 'Вкладка закрыта или больше недоступна.';
   }
+  if (message.includes('OFFSCREEN_NOT_READY')) {
+    return 'Не удалось подготовить скачивание. Повторите попытку.';
+  }
   return message || 'Не удалось скачать Markdown.';
 }
 
@@ -79,12 +87,30 @@ function notify(title: string, message: string): void {
 }
 
 async function ensureOffscreenDocument(): Promise<void> {
-  if (await chrome.offscreen.hasDocument()) return;
-  await chrome.offscreen.createDocument({
-    url: OFFSCREEN_URL,
-    reasons: [chrome.offscreen.Reason.BLOBS],
-    justification: 'Create a Blob URL for downloading generated Markdown.',
-  });
+  if (!(await chrome.offscreen.hasDocument())) {
+    await chrome.offscreen.createDocument({
+      url: OFFSCREEN_URL,
+      reasons: [chrome.offscreen.Reason.BLOBS],
+      justification: 'Create a Blob URL for downloading generated Markdown.',
+    });
+  }
+
+  for (let attempt = 0; attempt < OFFSCREEN_READY_ATTEMPTS; attempt += 1) {
+    try {
+      const response = await chrome.runtime.sendMessage<
+        OffscreenReadyMessage,
+        OffscreenReadyResponse
+      >({ type: 'offscreen-ready' });
+      if (response?.ok) return;
+    } catch {
+      // The offscreen page may exist while its script is still loading.
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, OFFSCREEN_READY_DELAY_MS);
+    });
+  }
+
+  throw new Error('OFFSCREEN_NOT_READY');
 }
 
 async function downloadThroughOffscreen(
@@ -92,23 +118,35 @@ async function downloadThroughOffscreen(
   filename: string,
 ): Promise<number> {
   await ensureOffscreenDocument();
+  let blobUrl = '';
   try {
     const response = await chrome.runtime.sendMessage<
-      OffscreenDownloadMessage,
-      OffscreenDownloadResponse
+      OffscreenCreateBlobMessage,
+      OffscreenCreateBlobResponse
     >({
-      type: 'download-markdown',
+      type: 'create-markdown-blob',
       content,
-      filename,
     });
     if (!response?.ok) {
       throw new Error(response?.error || 'Не удалось создать скачивание.');
     }
-    if (response.downloadId === undefined) {
-      throw new Error('Не удалось получить идентификатор скачивания.');
+    if (!response.blobUrl) {
+      throw new Error('Не удалось создать Blob URL.');
     }
-    return response.downloadId;
+    blobUrl = response.blobUrl;
+    return await chrome.downloads.download({
+      url: blobUrl,
+      filename,
+      saveAs: false,
+      conflictAction: 'uniquify',
+    });
   } finally {
+    if (blobUrl) {
+      await chrome.runtime.sendMessage<OffscreenRevokeBlobMessage>({
+        type: 'revoke-markdown-blob',
+        blobUrl,
+      }).catch(() => undefined);
+    }
     if (await chrome.offscreen.hasDocument()) {
       await chrome.offscreen.closeDocument();
     }
