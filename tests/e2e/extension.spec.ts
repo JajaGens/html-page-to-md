@@ -12,7 +12,14 @@ test.describe('built extension', () => {
       await readFile(path.join(extensionDir, 'manifest.json'), 'utf8'),
     ) as Record<string, unknown>;
     const popup = await readFile(path.join(extensionDir, 'popup.html'), 'utf8');
+    const popupCss = await readFile(path.join(extensionDir, 'popup.css'), 'utf8');
     const processor = await readFile(path.join(extensionDir, 'processor.js'), 'utf8');
+    const englishMessages = JSON.parse(
+      await readFile(path.join(extensionDir, '_locales/en/messages.json'), 'utf8'),
+    ) as Record<string, { message?: string }>;
+    const russianMessages = JSON.parse(
+      await readFile(path.join(extensionDir, '_locales/ru/messages.json'), 'utf8'),
+    ) as Record<string, { message?: string }>;
     const license = await readFile(path.join(extensionDir, 'LICENSE'), 'utf8');
     const thirdPartyLicenses = await readFile(
       path.join(extensionDir, 'THIRD_PARTY_LICENSES.md'),
@@ -20,6 +27,9 @@ test.describe('built extension', () => {
     );
 
     expect(manifest.manifest_version).toBe(3);
+    expect(manifest.default_locale).toBe('en');
+    expect(manifest.name).toBe('__MSG_extensionName__');
+    expect(manifest.description).toBe('__MSG_extensionDescription__');
     expect(manifest.permissions).toEqual(
       expect.arrayContaining(['activeTab', 'scripting', 'downloads']),
     );
@@ -27,16 +37,23 @@ test.describe('built extension', () => {
     expect(manifest.optional_host_permissions).toEqual(
       expect.arrayContaining(['http://*/*', 'https://*/*']),
     );
-    expect(popup).toContain('Скачать');
-    expect(popup).toContain('Скопировать Markdown');
-    expect(popup).toContain('Скачать выделенный текст в .md');
-    expect(popup).toContain('Настроить');
-    expect(popup).toContain('Папка внутри Downloads');
+    expect(popup).toContain('Download');
+    expect(popup).toContain('Copy Markdown');
+    expect(popup).toContain('Download selected text as .md');
+    expect(popup).toContain('Configure');
+    expect(popup).toContain('Folder inside Downloads');
+    expect(popup).toContain('id="language-select"');
+    expect(popup).toContain('value="ru"');
+    expect(popup).toContain('value="en"');
     expect(popup).toContain('id="subfolder"');
     expect(popup).toContain('articles/2026');
-    expect(popup).toContain('Пакетный экспорт');
+    expect(popup).toContain('Batch export');
     expect(popup).toContain('batch-subfolder');
-    expect(popup).toContain('Скачать выбранные вкладки');
+    expect(popup).toContain('Download selected tabs');
+    expect(popup).toContain('batch-output-mode');
+    expect(popup).toContain('Separate .md files');
+    expect(popup).toContain('Single combined .md');
+    expect(popup).toContain('ZIP archive');
     expect(popup).toContain('batch-report');
     expect(popup).not.toContain('showDirectoryPicker');
     expect(popup).toContain('token-slug');
@@ -44,8 +61,18 @@ test.describe('built extension', () => {
     expect(popup).toContain('@JajaGens');
     expect(popup).toContain('jajagens.io@gmail.com');
     expect(popup).toContain('https://t.me/JajaGens');
+    expect(popupCss).toContain('overflow: visible');
+    expect(popupCss).not.toContain('max-height: 238px');
+    expect(popupCss).not.toContain('max-height: 190px');
+    expect(popupCss).not.toContain('max-height: 210px');
     expect(manifest.background).toEqual({ service_worker: 'background.js' });
     expect(manifest.commands).toHaveProperty('download-page-markdown');
+    expect(Object.keys(englishMessages).sort()).toEqual(Object.keys(russianMessages).sort());
+    for (const messages of [englishMessages, russianMessages]) {
+      for (const entry of Object.values(messages)) {
+        expect(entry.message).toBeTruthy();
+      }
+    }
     expect(manifest.permissions).toEqual(
       expect.arrayContaining([
         'storage',
@@ -61,14 +88,22 @@ test.describe('built extension', () => {
     const background = await readFile(path.join(extensionDir, 'background.js'), 'utf8');
     const offscreen = await readFile(path.join(extensionDir, 'offscreen.js'), 'utf8');
     expect(background).toContain('download-page-markdown');
+    expect(background).toContain('actionDownloadTitle');
     expect(background).toContain('offscreen.html');
     expect(background).toContain('offscreen-ready');
     expect(background).toContain('create-markdown-blob');
+    expect(background).toContain('create-zip-blob');
     expect(background).toContain('downloads.download');
+    expect(background).toContain('DOWNLOAD_TIMEOUT');
+    expect(background).toContain('outputPhase');
     expect(offscreen).toContain('create-markdown-blob');
+    expect(offscreen).toContain('create-zip-blob');
+    expect(offscreen).toContain('application/zip');
     expect(offscreen).toContain('offscreen-ready');
     expect(offscreen).toContain('revoke-markdown-blob');
     expect(offscreen).not.toContain('downloads.download');
+    expect(background).not.toMatch(/[А-Яа-яЁё]/u);
+    expect(await readFile(path.join(extensionDir, 'popup.js'), 'utf8')).not.toMatch(/[А-Яа-яЁё]/u);
     expect(background).toContain('batch-start');
     expect(background).toContain('batch-progress');
     expect(background).toContain('batch-complete');
@@ -76,6 +111,7 @@ test.describe('built extension', () => {
     expect(license).toContain('PolyForm Noncommercial License 1.0.0');
     expect(thirdPartyLicenses).toContain('# Third-party licenses');
     expect(thirdPartyLicenses).toContain('@mozilla/readability');
+    expect(thirdPartyLicenses).toContain('fflate');
   });
 
   test('processes a rendered article in Chromium without changing the page', async ({

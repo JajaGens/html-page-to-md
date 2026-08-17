@@ -5,6 +5,7 @@ import {
   filenameTokenValues,
   filenameForMetadata,
   loadExportSettings,
+  normalizeBatchOutput,
   normalizeExportSettings,
   saveExportSettings,
   SETTINGS_KEY,
@@ -37,9 +38,9 @@ describe('export settings', () => {
   });
 
   it('rejects unknown tokens and paths in filename templates', () => {
-    expect(validateFilenameTemplate('{unknown}.md').error).toBeTruthy();
-    expect(validateFilenameTemplate('{unknown-token}.md').error).toBeTruthy();
-    expect(validateFilenameTemplate('../{slug}.md').error).toBeTruthy();
+    expect(validateFilenameTemplate('{unknown}.md').error).toBe('filenameUnknownToken');
+    expect(validateFilenameTemplate('{unknown-token}.md').error).toBe('filenameUnknownToken');
+    expect(validateFilenameTemplate('../{slug}.md').error).toBe('filenamePath');
     expect(validateFilenameTemplate('{slug}').value).toBe('{slug}');
   });
 
@@ -53,6 +54,7 @@ describe('export settings', () => {
       filenameTemplate: '{slug}',
       subfolder: 'notes',
       batchSubfolder: 'batch',
+      batchOutput: 'separate',
     });
     expect(filenameForMetadata(metadata, 'CON.md')).toBe('page-CON.md');
     expect(filenameForMetadata({ ...metadata, metaTitle: '' }, '{title}.md')).toBe(
@@ -74,6 +76,24 @@ describe('export settings', () => {
     }).batchSubfolder).toBe('articles/2026');
   });
 
+  it('defaults the batch output mode for legacy and invalid values', () => {
+    expect(normalizeBatchOutput('zip')).toBe('zip');
+    expect(normalizeBatchOutput('combined')).toBe('combined');
+    expect(normalizeBatchOutput('separate')).toBe('separate');
+    expect(normalizeBatchOutput(undefined)).toBe('separate');
+    expect(normalizeBatchOutput('tar')).toBe('separate');
+    expect(normalizeExportSettings({
+      filenameTemplate: '{slug}.md',
+      subfolder: '',
+      batchOutput: 'zip',
+    }).batchOutput).toBe('zip');
+    expect(normalizeExportSettings({
+      filenameTemplate: '{slug}.md',
+      subfolder: '',
+      batchOutput: 'pdf',
+    }).batchOutput).toBe('separate');
+  });
+
   it('validates and normalizes a relative Downloads subfolder', () => {
     expect(validateSubfolder('articles\\2026').value).toBe('articles/2026');
     expect(validateSubfolder('Новости нашенька').value).toBe('Новости нашенька');
@@ -82,20 +102,22 @@ describe('export settings', () => {
     expect(validateSubfolder('articles/CON/AUX.txt/LPT9').value).toBe(
       'articles/page-CON/page-AUX.txt/page-LPT9',
     );
-    expect(validateSubfolder('../private').error).toBeTruthy();
-    expect(validateSubfolder('/absolute').error).toBeTruthy();
-    expect(validateSubfolder('https://example.com').error).toBeTruthy();
+    expect(validateSubfolder('../private').error).toBe('subfolderRelative');
+    expect(validateSubfolder('/absolute').error).toBe('subfolderRelative');
+    expect(validateSubfolder('https://example.com').error).toBe('subfolderRelative');
     expect(downloadPath(metadata, {
       version: 1,
       filenameTemplate: '{slug}.md',
       subfolder: 'articles/2026',
       batchSubfolder: 'batch',
+      batchOutput: 'separate',
     })).toBe('articles/2026/my-page.md');
     expect(downloadPath(metadata, {
       version: 1,
       filenameTemplate: '{slug}.md',
       subfolder: 'Новости нашенька',
       batchSubfolder: 'batch',
+      batchOutput: 'separate',
     })).toBe('Новости нашенька/my-page.md');
   });
 
@@ -120,12 +142,14 @@ describe('export settings', () => {
       filenameTemplate: '{date}-{slug}',
       subfolder: 'notes',
       batchSubfolder: 'batch',
+      batchOutput: 'separate',
     });
     await saveExportSettings({
       version: 1,
       filenameTemplate: '{slug}.md',
       subfolder: 'articles/2026',
       batchSubfolder: 'batch',
+      batchOutput: 'zip',
     });
     expect(set).toHaveBeenCalledWith({
       [SETTINGS_KEY]: {
@@ -133,6 +157,7 @@ describe('export settings', () => {
         filenameTemplate: '{slug}.md',
         subfolder: 'articles/2026',
         batchSubfolder: 'batch',
+        batchOutput: 'zip',
       },
     });
   });

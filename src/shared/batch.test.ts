@@ -41,6 +41,7 @@ describe('batch export helpers', () => {
           url: 'https://example.com/b',
           ok: false,
           error: 'Page unavailable',
+          errorKey: 'errorGeneric',
         },
         { tabId: 'invalid', ok: true },
       ],
@@ -66,6 +67,7 @@ describe('batch export helpers', () => {
           url: 'https://example.com/b',
           ok: false,
           error: 'Page unavailable',
+          errorKey: 'errorGeneric',
         },
       ],
     });
@@ -105,5 +107,30 @@ describe('batch export helpers', () => {
       },
     });
     expect(job?.items).toHaveLength(2);
+  });
+
+  it('preserves aggregate output recovery phase and artifact name', () => {
+    const job = normalizeBatchJobState({
+      jobId: 'job-output',
+      createdAt: 789,
+      tabIds: [31, 32],
+      nextIndex: 2,
+      completed: 2,
+      items: [
+        { tabId: 31, title: 'First', url: 'https://example.com/1', ok: true },
+        { tabId: 32, title: 'Second', url: 'https://example.com/2', ok: true },
+      ],
+      outputPhase: 'complete',
+      outputFile: 'batch/combined-2026-08-17.md',
+      settings: {
+        filenameTemplate: '{slug}.md',
+        subfolder: '',
+        batchSubfolder: 'batch',
+        batchOutput: 'combined',
+      },
+    });
+
+    expect(job?.outputPhase).toBe('complete');
+    expect(job?.outputFile).toBe('batch/combined-2026-08-17.md');
   });
 });

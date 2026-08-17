@@ -19,8 +19,26 @@ import {
 import {
   isSupportedPage,
   processTab,
+  waitForTabReady,
 } from './shared/tab-processing';
-import { RESOURCE_LIMIT_ERROR } from './shared/limits';
+import {
+  BatchContentStore,
+  addBatchContent,
+  batchOutputPath,
+  buildCombinedMarkdown,
+  buildZipEntries,
+  createBatchContentStore,
+  storeEntries,
+} from './shared/batch-output';
+import { errorMessageKey } from './shared/errors';
+import {
+  LANGUAGE_PREFERENCE_KEY,
+  applyLanguagePreference,
+  formatNumber,
+  initializeI18n,
+  normalizeLanguagePreference,
+  t,
+} from './shared/i18n';
 import type {
   BatchCompleteMessage,
   BatchProgressMessage,
@@ -28,9 +46,11 @@ import type {
   BatchStartResponse,
   OffscreenCreateBlobMessage,
   OffscreenCreateBlobResponse,
+  OffscreenCreateZipBlobMessage,
   OffscreenReadyMessage,
   OffscreenReadyResponse,
   OffscreenRevokeBlobMessage,
+  OffscreenZipFile,
 } from './shared/messages';
 import type {
   BatchReport,
@@ -44,7 +64,7 @@ const PAGE_MENU_ID = 'download-page-markdown';
 const SELECTION_MENU_ID = 'download-selection-markdown';
 const COMMAND_ID = 'download-page-markdown';
 const OFFSCREEN_URL = 'offscreen.html';
-const NOTIFICATION_ICON = 'icon.png';
+const NOTIFICATION_ICON = 'icons/icon128.png';
 const OFFSCREEN_READY_ATTEMPTS = 24;
 const OFFSCREEN_READY_DELAY_MS = 25;
 let contextMenusPromise: Promise<void> | null = null;
@@ -55,26 +75,7 @@ let batchStartInFlight = false;
 let batchResumeInFlight = false;
 
 function displayError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (message.includes('PAGE_LOADING')) return 'Страница ещё загружается. Повторите попытку.';
-  if (message.includes('NO_SELECTION')) return 'Сначала выделите фрагмент страницы.';
-  if (message.includes('NO_CONTENT')) return 'Не удалось найти основной контент страницы.';
-  if (message.includes(RESOURCE_LIMIT_ERROR)) {
-    return 'Страница слишком большая для безопасной обработки.';
-  }
-  if (message.includes('Cannot access contents of the page')) {
-    return 'Браузер не разрешил доступ к этой странице.';
-  }
-  if (message.includes('UNSUPPORTED_PAGE')) {
-    return 'Эта страница не поддерживается.';
-  }
-  if (message.includes('No tab with id') || message.includes('tab was closed')) {
-    return 'Вкладка закрыта или больше недоступна.';
-  }
-  if (message.includes('OFFSCREEN_NOT_READY')) {
-    return 'Не удалось подготовить скачивание. Повторите попытку.';
-  }
-  return message || 'Не удалось скачать Markdown.';
+  return t(errorMessageKey(error));
 }
 
 function notify(title: string, message: string): void {
@@ -113,33 +114,93 @@ async function ensureOffscreenDocument(): Promise<void> {
   throw new Error('OFFSCREEN_NOT_READY');
 }
 
+/**
+ * Keep the offscreen Blob URL alive until Chrome has consumed the download.
+ * Resolving downloads.download only means that the download item was created;
+ * large ZIP files may still be reading the extension Blob afterwards.
+ */
+async function waitForDownloadCompletion(downloadId: number): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      finish(new Error('DOWNLOAD_TIMEOUT'));
+    }, 120_000);
+
+    const cleanup = (): void => {
+      clearTimeout(timeoutId);
+      chrome.downloads.onChanged.removeListener(onChanged);
+    };
+
+    const finish = (error?: Error): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
+
+    const onChanged = (delta: chrome.downloads.DownloadDelta): void => {
+      if (delta.id !== downloadId) return;
+      if (delta.state?.current === 'complete') finish();
+      else if (delta.state?.current === 'interrupted') {
+        finish(new Error('DOWNLOAD_INTERRUPTED'));
+      }
+    };
+
+    chrome.downloads.onChanged.addListener(onChanged);
+    void chrome.downloads.search({ id: downloadId }).then((items) => {
+      const state = items[0]?.state;
+      if (state === 'complete') finish();
+      else if (state === 'interrupted') finish(new Error('DOWNLOAD_INTERRUPTED'));
+    }).catch(() => {
+      // The change listener remains the source of truth if search is delayed.
+    });
+  });
+}
+
+type OffscreenDownloadPayload =
+  | { kind: 'page'; content: string }
+  | { kind: 'combined'; content: string }
+  | { kind: 'zip'; files: OffscreenZipFile[] };
+
 async function downloadThroughOffscreen(
-  content: string,
+  payload: OffscreenDownloadPayload,
   filename: string,
 ): Promise<number> {
   await ensureOffscreenDocument();
   let blobUrl = '';
   try {
-    const response = await chrome.runtime.sendMessage<
-      OffscreenCreateBlobMessage,
-      OffscreenCreateBlobResponse
-    >({
-      type: 'create-markdown-blob',
-      content,
-    });
+    const response = payload.kind === 'zip'
+      ? await chrome.runtime.sendMessage<
+          OffscreenCreateZipBlobMessage,
+          OffscreenCreateBlobResponse
+        >({
+          type: 'create-zip-blob',
+          files: payload.files,
+        })
+      : await chrome.runtime.sendMessage<
+          OffscreenCreateBlobMessage,
+          OffscreenCreateBlobResponse
+        >({
+          type: 'create-markdown-blob',
+          content: payload.content,
+          kind: payload.kind,
+        });
     if (!response?.ok) {
-      throw new Error(response?.error || 'Не удалось создать скачивание.');
+      throw new Error('DOWNLOAD_CREATION_ERROR');
     }
     if (!response.blobUrl) {
-      throw new Error('Не удалось создать Blob URL.');
+      throw new Error('BLOB_URL_ERROR');
     }
     blobUrl = response.blobUrl;
-    return await chrome.downloads.download({
+    const downloadId = await chrome.downloads.download({
       url: blobUrl,
       filename,
       saveAs: false,
       conflictAction: 'uniquify',
     });
+    await waitForDownloadCompletion(downloadId);
+    return downloadId;
   } finally {
     if (blobUrl) {
       await chrome.runtime.sendMessage<OffscreenRevokeBlobMessage>({
@@ -154,9 +215,12 @@ async function downloadThroughOffscreen(
 }
 
 /** Serialize offscreen document ownership across quick actions and batch workers. */
-function enqueueOffscreenDownload(content: string, filename: string): Promise<number> {
+function enqueueOffscreenDownload(
+  payload: OffscreenDownloadPayload,
+  filename: string,
+): Promise<number> {
   const task = offscreenDownloadQueue.then(() =>
-    downloadThroughOffscreen(content, filename),
+    downloadThroughOffscreen(payload, filename),
   );
   offscreenDownloadQueue = task.then(
     () => undefined,
@@ -171,13 +235,13 @@ async function processAndDownload(
   frameId?: number,
 ): Promise<{ result: ProcessedPage; filename: string }> {
   if (!tab?.id || !isSupportedPage(tab.url)) {
-    throw new Error('Эта страница не поддерживается. Откройте обычную страницу по адресу http(s).');
+    throw new Error('UNSUPPORTED_PAGE');
   }
 
   const result = await processTab(tab.id, mode, frameId);
   const settings = await loadExportSettings();
   const filename = outputPath(result.metadata, settings);
-  await enqueueOffscreenDownload(buildMarkdownFile(result), filename);
+  await enqueueOffscreenDownload({ kind: 'page', content: buildMarkdownFile(result) }, filename);
   return { result, filename };
 }
 
@@ -187,12 +251,16 @@ async function handleQuickDownload(
   frameId?: number,
 ): Promise<void> {
   try {
+    await initializeI18n();
     const { filename } = await processAndDownload(tab, mode, frameId);
-    notify('Page to Markdown', mode === 'selection'
-      ? `Выделение сохранено: ${filename}`
-      : `Страница сохранена: ${filename}`);
+    notify(
+      t('notificationTitle'),
+      mode === 'selection'
+        ? t('selectionSaved', [filename])
+        : t('pageSaved', [filename]),
+    );
   } catch (error) {
-    notify('Page to Markdown', displayError(error));
+    notify(t('notificationTitle'), displayError(error));
   }
 }
 
@@ -220,7 +288,7 @@ function sendBatchComplete(message: BatchCompleteMessage): void {
 }
 
 function batchItemTitle(tab: chrome.tabs.Tab | undefined, url: string): string {
-  return tab?.title?.trim() || url || (tab?.id ? `Вкладка ${tab.id}` : 'Вкладка');
+  return tab?.title?.trim() || url || (tab?.id ? t('tabFallback', [tab.id]) : t('tabUnknown'));
 }
 
 async function loadActiveBatchJob(): Promise<BatchJobState | null> {
@@ -262,20 +330,43 @@ async function clearBatchAlarm(): Promise<void> {
 async function processBatchItem(
   tabId: number,
   settings: ExportSettings,
+  index: number,
+  store: BatchContentStore | null,
 ): Promise<BatchReportItem> {
   let tab: chrome.tabs.Tab | undefined;
   try {
-    tab = await chrome.tabs.get(tabId);
+    tab = await waitForTabReady(tabId);
     const tabUrl = tab.url ?? '';
     if (!isSupportedPage(tabUrl)) throw new Error('UNSUPPORTED_PAGE');
-    if (tab.status === 'loading') throw new Error('PAGE_LOADING');
 
     const result = await processTab(tabId);
+    const content = buildMarkdownFile(result);
+    const bareName = outputPath(result.metadata, { ...settings, subfolder: '' });
+
+    if (store) {
+      addBatchContent(store, index, { name: bareName, content });
+      // Zip members keep their bare name so the report lists archive contents.
+      return settings.batchOutput === 'zip'
+        ? {
+            tabId,
+            title: batchItemTitle(tab, result.metadata.url || tabUrl),
+            url: result.metadata.url || tabUrl,
+            ok: true,
+            filename: bareName,
+          }
+        : {
+            tabId,
+            title: batchItemTitle(tab, result.metadata.url || tabUrl),
+            url: result.metadata.url || tabUrl,
+            ok: true,
+          };
+    }
+
     const filename = outputPath(result.metadata, {
       ...settings,
       subfolder: settings.batchSubfolder,
     });
-    await enqueueOffscreenDownload(buildMarkdownFile(result), filename);
+    await enqueueOffscreenDownload({ kind: 'page', content }, filename);
     return {
       tabId,
       title: batchItemTitle(tab, result.metadata.url || tabUrl),
@@ -291,8 +382,35 @@ async function processBatchItem(
       url,
       ok: false,
       error: displayError(error),
+      errorKey: errorMessageKey(error),
     };
   }
+}
+
+async function assembleBatchOutput(
+  settings: ExportSettings,
+  store: BatchContentStore,
+  items: Array<BatchReportItem | null>,
+): Promise<string> {
+  const entries = storeEntries(store);
+  if (settings.batchOutput === 'combined') {
+    const filename = batchOutputPath(settings, 'combined');
+    await enqueueOffscreenDownload(
+      { kind: 'combined', content: buildCombinedMarkdown(entries) },
+      filename,
+    );
+    return filename;
+  }
+
+  const failedItems = items.filter(
+    (item): item is BatchReportItem => item !== null && !item.ok,
+  );
+  const filename = batchOutputPath(settings, 'zip');
+  await enqueueOffscreenDownload(
+    { kind: 'zip', files: buildZipEntries(entries, failedItems) },
+    filename,
+  );
+  return filename;
 }
 
 async function runBatchExport(state: BatchJobState): Promise<void> {
@@ -303,6 +421,10 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
   let completed = state.completed;
   let succeeded = state.succeeded;
   let failed = state.failed;
+  // Aggregated output content lives only in worker memory: storage.local has a
+  // ~10 MB quota while fifty pages can reach ~200 MB, so combined/zip jobs are
+  // restarted from the first tab after a service worker restart.
+  const store = settings.batchOutput === 'separate' ? null : createBatchContentStore();
 
   const reportProgress = (item: BatchReportItem): void => {
     completed += 1;
@@ -325,7 +447,7 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
       nextIndex += 1;
       if (index >= tabIds.length) return;
 
-      const item = await processBatchItem(tabIds[index] as number, settings);
+      const item = await processBatchItem(tabIds[index] as number, settings, index, store);
       items[index] = item;
       reportProgress(item);
       state.nextIndex = nextIndex;
@@ -343,13 +465,46 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
     ),
   );
 
+  const reportItems = items.filter((item): item is BatchReportItem => Boolean(item));
+  let outputFile: string | undefined;
+  if (store && succeeded > 0) {
+    try {
+      state.outputPhase = 'processing';
+      state.outputFile = batchOutputPath(
+        settings,
+        settings.batchOutput === 'combined' ? 'combined' : 'zip',
+      );
+      // A restart after all tabs finish must resume the aggregate phase, not
+      // discard the active job because nextIndex already reached the end.
+      await saveActiveBatchJob(state).catch(() => undefined);
+      outputFile = await assembleBatchOutput(settings, store, items);
+      state.outputPhase = 'complete';
+      state.outputFile = outputFile;
+      await saveActiveBatchJob(state).catch(() => undefined);
+    } catch (error) {
+      // Surface the failed artifact as a report row instead of losing the
+      // per-page results that were already collected. Prepend so a full
+      // 50-tab report cannot truncate the row away.
+      reportItems.unshift({
+        tabId: 0,
+        title: t('batchOutputItemTitle'),
+        url: '',
+        ok: false,
+        error: displayError(error),
+        errorKey: errorMessageKey(error),
+      });
+      failed += 1;
+    }
+  }
+
   const report: BatchReport = {
     jobId: state.jobId,
     createdAt: state.createdAt,
     total: tabIds.length,
     succeeded,
     failed,
-    items: items.filter((item): item is BatchReportItem => Boolean(item)),
+    items: reportItems,
+    ...(outputFile ? { outputFile } : {}),
   };
 
   try {
@@ -362,8 +517,12 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
   await clearBatchAlarm();
   sendBatchComplete({ type: 'batch-complete', jobId: state.jobId, report });
   notify(
-    'Пакетный экспорт завершён',
-    `Успешно: ${report.succeeded}. Проблемных: ${report.failed}.`,
+    t('batchCompleteTitle'),
+    `${t('batchSummary', [
+      formatNumber(report.succeeded),
+      formatNumber(report.failed),
+      formatNumber(report.total),
+    ])}${report.outputFile ? `\n${t('fileLabel', [report.outputFile])}` : ''}`,
   );
 }
 
@@ -376,7 +535,7 @@ function launchBatchJob(state: BatchJobState): void {
   });
   activeBatchJob = scheduled
     .catch((error) => {
-      notify('Пакетный экспорт', displayError(error));
+      notify(t('batchNotificationTitle'), displayError(error));
     })
     .finally(() => {
       activeBatchJob = null;
@@ -387,19 +546,41 @@ async function resumeActiveBatchExport(): Promise<void> {
   if (activeBatchJob || batchResumeInFlight) return;
   batchResumeInFlight = true;
   try {
+    await initializeI18n();
     const state = await loadActiveBatchJob();
     if (!state) {
       await clearBatchAlarm();
       return;
     }
-    if (state.nextIndex >= state.tabIds.length) {
+    const isAggregateOutput = state.settings.batchOutput !== 'separate';
+    if (isAggregateOutput && state.outputPhase === 'complete') {
+      // The artifact was downloaded and durably marked complete before the
+      // worker was interrupted. Do not rebuild it and create a duplicate.
       await clearActiveBatchJob();
       await clearBatchAlarm();
       return;
     }
+    if (!isAggregateOutput && state.nextIndex >= state.tabIds.length) {
+      await clearActiveBatchJob();
+      await clearBatchAlarm();
+      return;
+    }
+    if (isAggregateOutput && (state.nextIndex > 0 || state.outputPhase === 'processing')) {
+      // Aggregated content cannot survive a service worker restart, so a
+      // combined/zip job is rebuilt from the first tab. Tabs stay open and no
+      // per-page downloads exist in these modes, so nothing is duplicated.
+      state.nextIndex = 0;
+      state.completed = 0;
+      state.succeeded = 0;
+      state.failed = 0;
+      state.items = new Array(state.tabIds.length).fill(null);
+      state.outputPhase = undefined;
+      state.outputFile = undefined;
+      await saveActiveBatchJob(state);
+    }
     activeBatchJob = runBatchExport(state)
       .catch((error) => {
-        notify('Пакетный экспорт', displayError(error));
+        notify(t('batchNotificationTitle'), displayError(error));
       })
       .finally(() => {
         activeBatchJob = null;
@@ -410,12 +591,13 @@ async function resumeActiveBatchExport(): Promise<void> {
 }
 
 async function startBatchExport(tabIds: number[]): Promise<BatchStartResponse> {
+  await initializeI18n();
   const normalizedTabIds = normalizeBatchTabIds(tabIds);
   if (!normalizedTabIds.length) {
-    return { ok: false, error: 'Выберите хотя бы одну вкладку.' };
+    return { ok: false, error: t('batchNoSelection') };
   }
   if (activeBatchJob || batchStartInFlight || batchResumeInFlight) {
-    return { ok: false, error: 'Пакетный экспорт уже выполняется.' };
+    return { ok: false, error: t('batchAlreadyRunning') };
   }
 
   batchStartInFlight = true;
@@ -426,16 +608,16 @@ async function startBatchExport(tabIds: number[]): Promise<BatchStartResponse> {
         origins: [...BATCH_HOST_ORIGINS],
       });
       if (!hasPermission) {
-        return { ok: false, error: 'Сначала разрешите доступ к обычным сайтам.' };
+        return { ok: false, error: t('batchPermissionMissing') };
       }
     } catch {
-      return { ok: false, error: 'Не удалось проверить разрешение на доступ к сайтам.' };
+      return { ok: false, error: t('batchPermissionCheckError') };
     }
 
     const storedJob = await loadActiveBatchJob();
     if (storedJob && storedJob.nextIndex < storedJob.tabIds.length) {
       void resumeActiveBatchExport();
-      return { ok: false, error: 'Пакетный экспорт уже выполняется.' };
+      return { ok: false, error: t('batchAlreadyRunning') };
     }
     if (storedJob) await clearActiveBatchJob();
 
@@ -464,17 +646,19 @@ async function createContextMenus(): Promise<void> {
   if (contextMenusPromise) return contextMenusPromise;
 
   contextMenusPromise = (async () => {
+  await initializeI18n();
+  await chrome.action.setTitle({ title: t('actionDownloadTitle') });
   await new Promise<void>((resolve) => {
     chrome.contextMenus.removeAll(() => resolve());
   });
   chrome.contextMenus.create({
     id: PAGE_MENU_ID,
-    title: 'Скачать страницу как Markdown',
+    title: t('contextMenuDownloadPage'),
     contexts: ['page'],
   });
   chrome.contextMenus.create({
     id: SELECTION_MENU_ID,
-    title: 'Скачать выделение как Markdown',
+    title: t('contextMenuDownloadSelection'),
     contexts: ['selection'],
   });
   })();
@@ -495,6 +679,14 @@ chrome.runtime.onStartup.addListener(() => {
 });
 void createContextMenus();
 void resumeActiveBatchExport();
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || !changes[LANGUAGE_PREFERENCE_KEY]) return;
+  const preference = normalizeLanguagePreference(
+    changes[LANGUAGE_PREFERENCE_KEY].newValue,
+  );
+  void applyLanguagePreference(preference).then(() => createContextMenus());
+});
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === PAGE_MENU_ID) {

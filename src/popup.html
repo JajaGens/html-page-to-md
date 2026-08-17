@@ -1,80 +1,97 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Page to Markdown</title>
+    <title data-i18n="pageTitle">Page to Markdown</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <main class="popup" aria-labelledby="title">
       <header class="popup-header">
-        <h1 id="title">Page to Markdown</h1>
-        <p class="subtitle">Сохрани основной контент страницы в формате Markdown.</p>
+        <h1 id="title" data-i18n="pageTitle">Page to Markdown</h1>
+        <p class="subtitle" data-i18n="subtitle">
+          Save the main content of the page as Markdown.
+        </p>
       </header>
 
-      <p id="status" class="status" role="status" aria-live="polite">Подготавливаю страницу…</p>
+      <p id="status" class="status" role="status" aria-live="polite" data-i18n="statusPreparing">
+        Preparing the page…
+      </p>
 
-      <section id="result-section" class="result" aria-label="Результат" hidden>
-        <div class="stats" aria-label="Статистика Markdown">
-          <span id="character-count">0 символов</span>
+      <section id="result-section" class="result" data-i18n-aria-label="resultAriaLabel" hidden>
+        <div class="stats" data-i18n-aria-label="markdownStatsAriaLabel">
+          <span id="character-count" data-i18n="initialCharacters">0 characters</span>
           <span aria-hidden="true">·</span>
-          <span id="heading-count">0 заголовков</span>
+          <span id="heading-count" data-i18n="initialHeadings">0 headings</span>
         </div>
-        <pre id="preview" class="preview" aria-label="Предпросмотр Markdown"></pre>
+        <pre id="preview" class="preview" data-i18n-aria-label="previewAriaLabel"></pre>
       </section>
 
-      <section class="actions" aria-label="Действия">
-        <button id="download-button" class="button button-primary" type="button" disabled>
-          Скачать
+      <section class="actions" data-i18n-aria-label="actionsAriaLabel">
+        <button id="download-button" class="button button-primary" type="button" data-i18n="download" disabled>
+          Download
         </button>
         <div class="secondary-actions">
-          <button id="copy-button" class="button button-secondary" type="button" disabled>
-            Скопировать Markdown
+          <button id="copy-button" class="button button-secondary" type="button" data-i18n="copyMarkdown" disabled>
+            Copy Markdown
           </button>
-          <button id="selection-button" class="button button-secondary" type="button" disabled>
-            Скачать выделенный текст в .md
+          <button id="selection-button" class="button button-secondary" type="button" data-i18n="downloadSelection" disabled>
+            Download selected text as .md
           </button>
         </div>
-        <button id="retry-button" class="button button-secondary" type="button" hidden>
-          Повторить
+        <button id="retry-button" class="button button-secondary" type="button" data-i18n="retry" hidden>
+          Retry
         </button>
       </section>
 
       <section class="batch-section" aria-labelledby="batch-title">
         <div class="section-heading">
           <div>
-            <h2 id="batch-title">Пакетный экспорт</h2>
-            <p class="field-help">Сохранить несколько вкладок в отдельную папку Downloads.</p>
+            <h2 id="batch-title" data-i18n="batchTitle">Batch export</h2>
+            <p class="field-help" data-i18n="batchDescription">
+              Save several tabs to a separate Downloads folder.
+            </p>
           </div>
-          <span id="batch-limit" class="section-badge">до 50</span>
+          <span id="batch-limit" class="section-badge" data-i18n="batchLimit">up to 50</span>
         </div>
 
-        <p id="batch-permission-message" class="field-help">
-          Для списка вкладок нужно одноразово разрешить доступ к обычным сайтам.
+        <p id="batch-permission-message" class="field-help" data-i18n="batchPermissionRequired">
+          One-time access to regular websites is required to list tabs.
         </p>
         <div class="batch-toolbar">
-          <button id="batch-permission-button" class="button button-secondary" type="button">
-            Разрешить доступ и показать вкладки
+          <button id="batch-permission-button" class="button button-secondary" type="button" data-i18n="grantAccess">
+            Allow access and show tabs
           </button>
-          <button id="batch-refresh-button" class="button button-secondary" type="button" hidden>
-            Обновить список
+          <button id="batch-refresh-button" class="button button-secondary" type="button" data-i18n="refreshTabs" hidden>
+            Refresh list
           </button>
         </div>
 
         <div id="batch-picker" class="batch-picker" hidden>
           <label class="select-all-row">
             <input id="batch-select-all" type="checkbox" />
-            <span>Выбрать все доступные вкладки</span>
+            <span data-i18n="selectAllTabs">Select all available tabs</span>
           </label>
-          <div id="batch-tabs" class="batch-tabs" aria-label="Вкладки для пакетного экспорта"></div>
-          <p id="batch-selection-status" class="field-help">Выбрано: 0</p>
-          <button id="batch-start-button" class="button button-primary" type="button" disabled>
-            Скачать выбранные вкладки
+          <div id="batch-tabs" class="batch-tabs" data-i18n-aria-label="batchTabsAriaLabel"></div>
+          <p id="batch-selection-status" class="field-help" data-i18n="initialSelectedCount">
+            Selected: 0
+          </p>
+          <div class="batch-output-row">
+            <label for="batch-output-mode" data-i18n="batchOutputLabel">Output format</label>
+            <select id="batch-output-mode">
+              <option value="separate" data-i18n="batchOutputSeparate">Separate .md files</option>
+              <option value="combined" data-i18n="batchOutputCombined">Single combined .md</option>
+              <option value="zip" data-i18n="batchOutputZip">ZIP archive</option>
+            </select>
+          </div>
+          <p id="batch-output-status" class="settings-status" role="status" aria-live="polite"></p>
+          <button id="batch-start-button" class="button button-primary" type="button" data-i18n="downloadSelectedTabs" disabled>
+            Download selected tabs
           </button>
           <div id="batch-progress" class="batch-progress" hidden>
             <div class="progress-label-row">
-              <span id="batch-progress-text">Обработано: 0 из 0</span>
+              <span id="batch-progress-text" data-i18n="initialProcessedCount">Processed: 0 of 0</span>
               <span id="batch-progress-percent">0%</span>
             </div>
             <progress id="batch-progress-bar" max="1" value="0"></progress>
@@ -82,19 +99,20 @@
         </div>
 
         <section id="batch-report" class="batch-report" aria-live="polite" hidden>
-          <h3>Последний отчёт</h3>
+          <h3 data-i18n="lastReport">Last report</h3>
           <p id="batch-report-summary" class="field-help"></p>
+          <p id="batch-report-file" class="field-help"></p>
           <ul id="batch-report-list" class="batch-report-list"></ul>
         </section>
       </section>
 
       <details class="settings">
-        <summary>Настройки</summary>
+        <summary data-i18n="settings">Settings</summary>
         <div class="settings-content">
-          <label for="filename-template">Шаблон имени файла</label>
+          <label for="filename-template" data-i18n="filenameTemplateLabel">Filename template</label>
           <input id="filename-template" type="text" autocomplete="off" spellcheck="false" />
           <details class="token-help">
-            <summary>Токены: {slug}, {title}, {domain}, {date}</summary>
+            <summary data-i18n="tokenHelp">Tokens: {slug}, {title}, {domain}, {date}</summary>
             <dl class="token-list">
               <div>
                 <dt>{slug}</dt>
@@ -114,51 +132,71 @@
               </div>
             </dl>
             <p class="filename-preview">
-              Имя файла сейчас:
+              <span data-i18n="filenameNow">Current filename:</span>
               <code id="filename-preview">—</code>
             </p>
           </details>
           <p id="filename-error" class="field-error" role="alert"></p>
 
-          <label for="subfolder">Папка внутри Downloads</label>
+          <label for="subfolder" data-i18n="subfolderLabel">Folder inside Downloads</label>
           <input
             id="subfolder"
             type="text"
             autocomplete="off"
             spellcheck="false"
-            placeholder="например, articles/2026"
+            data-i18n-placeholder="subfolderPlaceholder"
+            placeholder="for example, articles/2026"
           />
-          <p class="field-help">Относительный путь внутри Downloads. Например: <code>articles/2026</code>.</p>
+          <p class="field-help">
+            <span data-i18n="subfolderHelp">Relative path inside Downloads. Example:</span>
+            <code>articles/2026</code>.
+          </p>
           <p id="subfolder-error" class="field-error" role="alert"></p>
 
-          <label for="batch-subfolder">Папка для пакетного экспорта</label>
+          <label for="batch-subfolder" data-i18n="batchSubfolderLabel">Folder for batch export</label>
           <input
             id="batch-subfolder"
             type="text"
             autocomplete="off"
             spellcheck="false"
-            placeholder="например, batch или articles/2026"
+            data-i18n-placeholder="batchSubfolderPlaceholder"
+            placeholder="for example, batch or articles/2026"
           />
-          <p class="field-help">Относительный путь внутри Downloads. По умолчанию: <code>batch</code>.</p>
+          <p class="field-help">
+            <span data-i18n="batchSubfolderHelp">Relative path inside Downloads. Default:</span>
+            <code>batch</code>.
+          </p>
           <p id="batch-subfolder-error" class="field-error" role="alert"></p>
 
-          <button id="save-settings-button" class="button button-secondary" type="button">
-            Сохранить настройки
+          <label for="language-select" data-i18n="languageLabel">Interface language</label>
+          <select id="language-select">
+            <option value="auto" data-i18n="languageAuto">Auto (Chrome language)</option>
+            <option value="ru" data-i18n="languageRussian">Русский</option>
+            <option value="en" data-i18n="languageEnglish">English</option>
+          </select>
+          <p class="field-help" data-i18n="languageHelp">
+            Choose a language for the popup, menus and notifications.
+          </p>
+
+          <button id="save-settings-button" class="button button-secondary" type="button" data-i18n="saveSettings">
+            Save settings
           </button>
           <p id="settings-status" class="settings-status" role="status" aria-live="polite"></p>
 
           <div class="shortcut-row">
             <div>
-              <span class="shortcut-label">Горячая клавиша</span>
-              <span id="shortcut-value" class="shortcut-value">Загрузка…</span>
+              <span class="shortcut-label" data-i18n="shortcutLabel">Keyboard shortcut</span>
+              <span id="shortcut-value" class="shortcut-value" data-i18n="shortcutLoading">Loading…</span>
             </div>
-            <button id="shortcut-button" class="link-button" type="button">Настроить</button>
+            <button id="shortcut-button" class="link-button" type="button" data-i18n="configureShortcut">
+              Configure
+            </button>
           </div>
         </div>
       </details>
 
-      <footer class="developer-card" aria-label="Информация о разработчике">
-        <span class="developer-label">Разработчик</span>
+      <footer class="developer-card" data-i18n-aria-label="developerAriaLabel">
+        <span class="developer-label" data-i18n="developerLabel">Developer</span>
         <strong class="developer-name">JajaGens</strong>
         <div class="developer-contacts">
           <a href="https://t.me/JajaGens" target="_blank" rel="noopener noreferrer">

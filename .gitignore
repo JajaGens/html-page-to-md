@@ -24,3 +24,7 @@ pnpm-debug.log*
 *.swo
 *.swn
 *.tsbuildinfo
+
+# Local archives and Codex session plans
+*.zip
+.zcode/

@@ -25,11 +25,14 @@ export interface SelectionState {
   textLength: number;
 }
 
+export type BatchOutputMode = 'separate' | 'combined' | 'zip';
+
 export interface ExportSettings {
   version: 1;
   filenameTemplate: string;
   subfolder: string;
   batchSubfolder: string;
+  batchOutput: BatchOutputMode;
 }
 
 export interface BatchReportItem {
@@ -39,6 +42,7 @@ export interface BatchReportItem {
   ok: boolean;
   filename?: string;
   error?: string;
+  errorKey?: string;
 }
 
 export interface BatchReport {
@@ -48,7 +52,11 @@ export interface BatchReport {
   succeeded: number;
   failed: number;
   items: BatchReportItem[];
+  /** Single artifact (combined .md or .zip) when the batch aggregates output. */
+  outputFile?: string;
 }
+
+export type BatchOutputPhase = 'processing' | 'complete';
 
 export interface BatchJobState {
   jobId: string;
@@ -60,4 +68,7 @@ export interface BatchJobState {
   failed: number;
   items: Array<BatchReportItem | null>;
   settings: ExportSettings;
+  /** Persisted so service-worker restarts do not lose an aggregate artifact. */
+  outputPhase?: BatchOutputPhase;
+  outputFile?: string;
 }

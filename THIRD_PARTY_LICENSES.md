@@ -26,4 +26,12 @@ Turndown преобразует очищенный HTML/DOM в Markdown.
 
 Плагин добавляет таблицы, task lists и strikethrough из GitHub Flavored Markdown.
 
+## `fflate`
+
+- Source: <https://github.com/101arrowz/fflate>
+- Version range: `^0.8.3`
+- License: MIT
+
+Быстрая библиотека сжатия; используется в offscreen-документе для сборки ZIP-архива пакетного экспорта.
+
 При публикации расширения необходимо сохранить соответствующие тексты лицензий и copyright notices согласно условиям лицензий зависимостей.

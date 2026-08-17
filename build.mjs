@@ -1,5 +1,5 @@
 import { build, context } from 'esbuild';
-import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
+import { copyFile, cp, mkdir, rm, stat } from 'node:fs/promises';
 
 const root = new URL('.', import.meta.url);
 const resolve = (path) => new URL(path, root).pathname;
@@ -14,12 +14,13 @@ await Promise.all([
   copyFile(resolve('./src/popup.html'), resolve('./dist/popup.html')),
   copyFile(resolve('./src/popup.css'), resolve('./dist/popup.css')),
   copyFile(resolve('./src/offscreen.html'), resolve('./dist/offscreen.html')),
-  copyFile(resolve('./src/icon.png'), resolve('./dist/icon.png')),
+  cp(resolve('./src/icons'), resolve('./dist/icons'), { recursive: true }),
   copyFile(resolve('./LICENSE'), resolve('./dist/LICENSE')),
   copyFile(
     resolve('./THIRD_PARTY_LICENSES.md'),
     resolve('./dist/THIRD_PARTY_LICENSES.md'),
   ),
+  cp(resolve('./src/_locales'), resolve('./dist/_locales'), { recursive: true }),
 ]);
 
 const entries = [

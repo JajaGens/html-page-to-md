@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Page to Markdown",
-  "version": "0.2.0",
-  "description": "Save the main content of the current page as readable Markdown. Developed by JajaGens for non-commercial use.",
+  "default_locale": "en",
+  "name": "__MSG_extensionName__",
+  "version": "0.3.0",
+  "description": "__MSG_extensionDescription__",
   "author": "JajaGens",
   "minimum_chrome_version": "110",
   "permissions": [
@@ -24,16 +25,18 @@
     "service_worker": "background.js"
   },
   "icons": {
-    "16": "icon.png",
-    "48": "icon.png"
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Скачать страницу в Markdown",
+    "default_title": "__MSG_actionDownloadTitle__",
     "default_popup": "popup.html"
   },
   "commands": {
     "download-page-markdown": {
-      "description": "Скачать страницу как Markdown"
+      "description": "__MSG_commandDownloadPage__"
     }
   }
 }

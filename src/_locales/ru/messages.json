@@ -1,0 +1,471 @@
+{
+  "extensionName": {
+    "message": "Page to Markdown",
+    "description": "Название расширения"
+  },
+  "extensionDescription": {
+    "message": "Сохраняет основной контент текущей страницы в читаемый Markdown. Разработчик JajaGens; только для некоммерческого использования.",
+    "description": "Описание расширения"
+  },
+  "actionDownloadTitle": {
+    "message": "Скачать страницу в Markdown",
+    "description": "Подсказка кнопки расширения"
+  },
+  "commandDownloadPage": {
+    "message": "Скачать страницу как Markdown",
+    "description": "Описание команды клавиатуры"
+  },
+  "contextMenuDownloadPage": {
+    "message": "Скачать страницу как Markdown"
+  },
+  "contextMenuDownloadSelection": {
+    "message": "Скачать выделение как Markdown"
+  },
+  "pageTitle": {
+    "message": "Page to Markdown"
+  },
+  "offscreenTitle": {
+    "message": "Фоновое скачивание Page to Markdown"
+  },
+  "subtitle": {
+    "message": "Сохрани основной контент страницы в формате Markdown."
+  },
+  "statusPreparing": {
+    "message": "Подготавливаю страницу…"
+  },
+  "resultAriaLabel": {
+    "message": "Результат"
+  },
+  "markdownStatsAriaLabel": {
+    "message": "Статистика Markdown"
+  },
+  "initialCharacters": {
+    "message": "0 символов"
+  },
+  "initialHeadings": {
+    "message": "0 заголовков"
+  },
+  "previewAriaLabel": {
+    "message": "Предпросмотр Markdown"
+  },
+  "actionsAriaLabel": {
+    "message": "Действия"
+  },
+  "download": {
+    "message": "Скачать"
+  },
+  "copyMarkdown": {
+    "message": "Скопировать Markdown"
+  },
+  "downloadSelection": {
+    "message": "Скачать выделенный текст в .md"
+  },
+  "retry": {
+    "message": "Повторить"
+  },
+  "batchTitle": {
+    "message": "Пакетный экспорт"
+  },
+  "batchDescription": {
+    "message": "Сохранить несколько вкладок в отдельную папку Downloads."
+  },
+  "batchLimit": {
+    "message": "до 50"
+  },
+  "batchPermissionRequired": {
+    "message": "Для списка вкладок нужно одноразово разрешить доступ к обычным сайтам."
+  },
+  "grantAccess": {
+    "message": "Разрешить доступ и показать вкладки"
+  },
+  "refreshTabs": {
+    "message": "Обновить список"
+  },
+  "selectAllTabs": {
+    "message": "Выбрать все доступные вкладки"
+  },
+  "batchTabsAriaLabel": {
+    "message": "Вкладки для пакетного экспорта"
+  },
+  "initialSelectedCount": {
+    "message": "Выбрано: 0"
+  },
+  "downloadSelectedTabs": {
+    "message": "Скачать выбранные вкладки"
+  },
+  "initialProcessedCount": {
+    "message": "Обработано: 0 из 0"
+  },
+  "batchOutputLabel": {
+    "message": "Формат вывода"
+  },
+  "batchOutputSeparate": {
+    "message": "Отдельные .md файлы"
+  },
+  "batchOutputCombined": {
+    "message": "Один объединённый .md"
+  },
+  "batchOutputZip": {
+    "message": "ZIP-архив"
+  },
+  "batchOutputSaved": {
+    "message": "Формат вывода сохранён."
+  },
+  "batchOutputItemTitle": {
+    "message": "Итоговый файл"
+  },
+  "lastReport": {
+    "message": "Последний отчёт"
+  },
+  "settings": {
+    "message": "Настройки"
+  },
+  "filenameTemplateLabel": {
+    "message": "Шаблон имени файла"
+  },
+  "tokenHelp": {
+    "message": "Токены: {slug}, {title}, {domain}, {date}"
+  },
+  "filenameNow": {
+    "message": "Имя файла сейчас:"
+  },
+  "subfolderLabel": {
+    "message": "Папка внутри Downloads"
+  },
+  "subfolderPlaceholder": {
+    "message": "например, articles/2026"
+  },
+  "subfolderHelp": {
+    "message": "Относительный путь внутри Downloads. Например:"
+  },
+  "batchSubfolderLabel": {
+    "message": "Папка для пакетного экспорта"
+  },
+  "batchSubfolderPlaceholder": {
+    "message": "например, batch или articles/2026"
+  },
+  "batchSubfolderHelp": {
+    "message": "Относительный путь внутри Downloads. По умолчанию:"
+  },
+  "languageLabel": {
+    "message": "Язык интерфейса"
+  },
+  "languageAuto": {
+    "message": "Авто (язык Chrome)"
+  },
+  "languageRussian": {
+    "message": "Русский"
+  },
+  "languageEnglish": {
+    "message": "English"
+  },
+  "languageHelp": {
+    "message": "Выберите язык popup, меню и уведомлений."
+  },
+  "saveSettings": {
+    "message": "Сохранить настройки"
+  },
+  "shortcutLabel": {
+    "message": "Горячая клавиша"
+  },
+  "shortcutLoading": {
+    "message": "Загрузка…"
+  },
+  "configureShortcut": {
+    "message": "Настроить"
+  },
+  "developerAriaLabel": {
+    "message": "Информация о разработчике"
+  },
+  "developerLabel": {
+    "message": "Разработчик"
+  },
+  "charactersCount": {
+    "message": "$1 символов",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1 024"
+      }
+    }
+  },
+  "headingsCount": {
+    "message": "$1 заголовков",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "7"
+      }
+    }
+  },
+  "selectedCount": {
+    "message": "Выбрано: $1 из $2",
+    "placeholders": {
+      "selected": {
+        "content": "$1",
+        "example": "2"
+      },
+      "total": {
+        "content": "$2",
+        "example": "5"
+      }
+    }
+  },
+  "processedCount": {
+    "message": "Обработано: $1 из $2",
+    "placeholders": {
+      "completed": {
+        "content": "$1",
+        "example": "2"
+      },
+      "total": {
+        "content": "$2",
+        "example": "5"
+      }
+    }
+  },
+  "batchProgressStatus": {
+    "message": "Пакетный экспорт: $1 из $2…",
+    "placeholders": {
+      "completed": {
+        "content": "$1",
+        "example": "2"
+      },
+      "total": {
+        "content": "$2",
+        "example": "5"
+      }
+    }
+  },
+  "batchSummary": {
+    "message": "Успешно: $1. Проблемных: $2. Всего: $3.",
+    "placeholders": {
+      "succeeded": {
+        "content": "$1",
+        "example": "4"
+      },
+      "failed": {
+        "content": "$2",
+        "example": "1"
+      },
+      "total": {
+        "content": "$3",
+        "example": "5"
+      }
+    }
+  },
+  "batchCompleteStatus": {
+    "message": "Пакетный экспорт завершён: успешно — $1, проблемных — $2.",
+    "placeholders": {
+      "succeeded": {
+        "content": "$1",
+        "example": "4"
+      },
+      "failed": {
+        "content": "$2",
+        "example": "1"
+      }
+    }
+  },
+  "startBatchStatus": {
+    "message": "Запускаю пакетный экспорт: вкладок — $1…",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      }
+    }
+  },
+  "fileLabel": {
+    "message": "Файл: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "article.md"
+      }
+    }
+  },
+  "tabFallback": {
+    "message": "Вкладка $1",
+    "placeholders": {
+      "tabId": {
+        "content": "$1",
+        "example": "42"
+      }
+    }
+  },
+  "tabUnknown": {
+    "message": "Вкладка"
+  },
+  "urlUnavailable": {
+    "message": "URL недоступен"
+  },
+  "batchChooseTabs": {
+    "message": "Выберите вкладки, которые нужно сохранить."
+  },
+  "batchNoTabs": {
+    "message": "В текущем окне нет доступных http(s)-вкладок."
+  },
+  "batchListError": {
+    "message": "Не удалось получить список вкладок. Повторите попытку."
+  },
+  "batchPermissionCheckError": {
+    "message": "Не удалось проверить разрешение браузера."
+  },
+  "batchPermissionMissing": {
+    "message": "Сначала разрешите доступ к обычным сайтам."
+  },
+  "batchAccessCancelled": {
+    "message": "Доступ не предоставлен. Пакетный экспорт отменён."
+  },
+  "batchAccessError": {
+    "message": "Браузер не предоставил доступ к вкладкам."
+  },
+  "batchNoSelection": {
+    "message": "Выберите хотя бы одну вкладку."
+  },
+  "batchStartError": {
+    "message": "Не удалось запустить пакетный экспорт."
+  },
+  "batchStarted": {
+    "message": "Пакетный экспорт запущен…"
+  },
+  "batchAlreadyRunning": {
+    "message": "Пакетный экспорт уже выполняется."
+  },
+  "statusReady": {
+    "message": "Готово. Результат можно скачать или скопировать."
+  },
+  "statusSaving": {
+    "message": "Сохраняю Markdown…"
+  },
+  "statusDone": {
+    "message": "Готово: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "article.md"
+      }
+    }
+  },
+  "copySuccess": {
+    "message": "Markdown скопирован в буфер обмена."
+  },
+  "copyError": {
+    "message": "Не удалось скопировать Markdown. Разрешите доступ к буферу обмена."
+  },
+  "selectionProcessing": {
+    "message": "Обрабатываю выделение…"
+  },
+  "selectionSaved": {
+    "message": "Выделение сохранено: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "selection.md"
+      }
+    }
+  },
+  "pageSaved": {
+    "message": "Страница сохранена: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "article.md"
+      }
+    }
+  },
+  "settingsFixErrors": {
+    "message": "Исправьте настройки и попробуйте снова."
+  },
+  "settingsSaved": {
+    "message": "Настройки сохранены."
+  },
+  "settingsSaveError": {
+    "message": "Не удалось сохранить настройки."
+  },
+  "languageUpdated": {
+    "message": "Язык интерфейса обновлён."
+  },
+  "shortcutNotAssigned": {
+    "message": "Не назначена"
+  },
+  "shortcutUnavailable": {
+    "message": "Недоступна"
+  },
+  "filenameEmpty": {
+    "message": "Шаблон имени не может быть пустым."
+  },
+  "filenameControlChars": {
+    "message": "Шаблон содержит управляющие символы."
+  },
+  "filenamePath": {
+    "message": "Имя файла не должно содержать путь."
+  },
+  "filenameUnknownToken": {
+    "message": "Шаблон содержит неизвестный токен."
+  },
+  "subfolderRelative": {
+    "message": "Папка должна быть относительным путём внутри Downloads."
+  },
+  "subfolderControlChars": {
+    "message": "Папка содержит управляющие символы."
+  },
+  "subfolderSegment": {
+    "message": "Папка содержит недопустимый сегмент."
+  },
+  "errorPageLoading": {
+    "message": "Страница ещё загружается. Повторите попытку."
+  },
+  "errorNoSelection": {
+    "message": "Сначала выделите фрагмент страницы."
+  },
+  "errorAccessDenied": {
+    "message": "Браузер не разрешил доступ к этой странице."
+  },
+  "errorUnsupportedPage": {
+    "message": "Эта страница не поддерживается. Откройте обычную страницу по адресу http(s)."
+  },
+  "errorTabUnavailable": {
+    "message": "Вкладка закрыта или больше недоступна."
+  },
+  "errorNoContent": {
+    "message": "Не удалось найти основной контент страницы."
+  },
+  "errorResourceLimit": {
+    "message": "Страница слишком большая для безопасной обработки."
+  },
+  "errorBatchOutputLimit": {
+    "message": "Суммарный размер пакетного экспорта слишком велик. Используйте отдельные файлы или меньше вкладок."
+  },
+  "errorProcessor": {
+    "message": "Не удалось обработать страницу. Попробуйте повторить."
+  },
+  "errorOffscreenNotReady": {
+    "message": "Не удалось подготовить скачивание. Повторите попытку."
+  },
+  "errorGeneric": {
+    "message": "Не удалось завершить операцию. Повторите попытку."
+  },
+  "downloadCreationError": {
+    "message": "Не удалось создать скачивание."
+  },
+  "downloadInterrupted": {
+    "message": "Скачивание прервано. Попробуйте ещё раз."
+  },
+  "downloadTimeout": {
+    "message": "Скачивание не завершилось вовремя. Попробуйте ещё раз."
+  },
+  "blobUrlError": {
+    "message": "Не удалось создать URL для скачивания."
+  },
+  "notificationTitle": {
+    "message": "Page to Markdown"
+  },
+  "batchCompleteTitle": {
+    "message": "Пакетный экспорт завершён"
+  },
+  "batchNotificationTitle": {
+    "message": "Пакетный экспорт"
+  }
+}

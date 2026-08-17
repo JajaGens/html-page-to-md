@@ -20,18 +20,22 @@
   display: none !important;
 }
 
-html,
-body {
+html {
   width: 380px;
   min-width: 0;
   max-width: 380px;
   max-height: 620px;
   margin: 0;
   overflow-x: hidden;
+  overflow-y: auto;
 }
 
 body {
-  overflow-y: auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 380px;
+  margin: 0;
+  overflow: visible;
 }
 
 .popup,
@@ -150,10 +154,9 @@ h1 {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  max-height: 238px;
   margin: 0;
   padding: 11px;
-  overflow: auto;
+  overflow: visible;
   border: 1px solid #dadce0;
   border-radius: 8px;
   background: #f8f9fa;
@@ -276,13 +279,40 @@ h3 {
   overflow-wrap: anywhere;
 }
 
+.batch-output-row {
+  display: grid;
+  gap: 4px;
+}
+
+.batch-output-row label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.batch-output-row select {
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 9px;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+  .batch-output-row select {
+    border-color: #5f6368;
+  }
+}
+
 .batch-tabs {
   display: grid;
   gap: 4px;
-  max-height: 190px;
   min-height: 28px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
 }
 
 .batch-tab-row {
@@ -389,10 +419,9 @@ progress {
 .batch-report-list {
   display: grid;
   gap: 5px;
-  max-height: 210px;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
+  overflow: visible;
   list-style: none;
 }
 
@@ -499,6 +528,7 @@ progress {
 
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 summary:focus-visible {
   outline: 3px solid #93c5fd;
   outline-offset: 2px;
@@ -591,7 +621,8 @@ button:disabled {
   font-weight: 600;
 }
 
-.settings-content input {
+.settings-content input,
+.settings-content select {
   width: 100%;
   min-height: 34px;
   padding: 7px 9px;
@@ -601,6 +632,10 @@ button:disabled {
   color: inherit;
   font: inherit;
   font-size: 12px;
+}
+
+.settings-content select {
+  cursor: pointer;
 }
 
 .field-help {

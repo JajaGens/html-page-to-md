@@ -4,7 +4,12 @@
  */
 
 import { normalizeExportSettings } from './settings';
-import type { BatchJobState, BatchReport, BatchReportItem } from './types';
+import type {
+  BatchJobState,
+  BatchOutputPhase,
+  BatchReport,
+  BatchReportItem,
+} from './types';
 
 /** Optional access is requested only when the user starts batch export. */
 export const BATCH_HOST_ORIGINS = ['http://*/*', 'https://*/*'] as const;
@@ -39,6 +44,10 @@ function safeString(value: unknown, maxLength: number): string {
   return typeof value === 'string' ? value.slice(0, maxLength) : '';
 }
 
+function normalizeBatchOutputPhase(value: unknown): BatchOutputPhase | undefined {
+  return value === 'processing' || value === 'complete' ? value : undefined;
+}
+
 function normalizeBatchReportItem(value: unknown): BatchReportItem | null {
   if (!value || typeof value !== 'object') return null;
   const candidateItem = value as Partial<BatchReportItem>;
@@ -60,6 +69,9 @@ function normalizeBatchReportItem(value: unknown): BatchReportItem | null {
       : {}),
     ...(typeof candidateItem.error === 'string'
       ? { error: safeString(candidateItem.error, 500) }
+      : {}),
+    ...(typeof candidateItem.errorKey === 'string'
+      ? { errorKey: safeString(candidateItem.errorKey, 100) }
       : {}),
   };
 }
@@ -104,6 +116,9 @@ export function normalizeBatchReport(value: unknown): BatchReport | null {
     succeeded,
     failed,
     items,
+    ...(typeof candidate.outputFile === 'string'
+      ? { outputFile: safeString(candidate.outputFile, 500) }
+      : {}),
   };
 }
 
@@ -137,6 +152,8 @@ export function normalizeBatchJobState(value: unknown): BatchJobState | null {
   );
   const succeeded = processedItems.filter((item) => item.ok).length;
   const failed = processedItems.length - succeeded;
+  const outputPhase = normalizeBatchOutputPhase(candidate.outputPhase);
+  const outputFile = safeString(candidate.outputFile, 500);
 
   return {
     jobId: candidate.jobId.slice(0, 200),
@@ -151,5 +168,7 @@ export function normalizeBatchJobState(value: unknown): BatchJobState | null {
     failed,
     items,
     settings: normalizeExportSettings(candidate.settings),
+    ...(outputPhase ? { outputPhase } : {}),
+    ...(outputFile ? { outputFile } : {}),
   };
 }

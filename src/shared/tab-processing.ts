@@ -6,6 +6,34 @@ import type { ProcessedPage, SelectionState } from './types';
 
 export const PAGE_LOADING_ERROR = 'PAGE_LOADING';
 export const NO_SELECTION_ERROR = 'NO_SELECTION';
+export const UNSUPPORTED_PAGE_ERROR = 'UNSUPPORTED_PAGE';
+
+export const TAB_LOAD_TIMEOUT_MS = 15_000;
+const TAB_LOAD_POLL_MS = 300;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * Wait for a tab that is still loading instead of failing immediately. A
+ * rejected chrome.tabs.get (closed tab) propagates unchanged so the existing
+ * error mapping keeps handling it.
+ */
+export async function waitForTabReady(
+  tabId: number,
+  timeoutMs = TAB_LOAD_TIMEOUT_MS,
+): Promise<chrome.tabs.Tab> {
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  while (true) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === 'complete') return tab;
+    if (Date.now() >= deadline) throw new Error(PAGE_LOADING_ERROR);
+    await delay(TAB_LOAD_POLL_MS);
+  }
+}
 
 export function isSupportedPage(url: string | undefined): url is string {
   return Boolean(url && /^https?:\/\//iu.test(url));
@@ -34,6 +62,7 @@ export async function processTab(
   operation: Exclude<ProcessorOperation, 'selection-state'> = 'page',
   frameId?: number,
 ): Promise<ProcessedPage> {
+  await waitForTabReady(tabId);
   await assertPageReady(tabId, frameId);
   const target = executionTarget(tabId, frameId);
 
@@ -69,6 +98,7 @@ export async function getTabSelectionState(
   tabId: number,
   frameId?: number,
 ): Promise<SelectionState> {
+  await waitForTabReady(tabId);
   await assertPageReady(tabId, frameId);
   const target = executionTarget(tabId, frameId);
   await chrome.scripting.executeScript({ target, files: ['processor.js'] });

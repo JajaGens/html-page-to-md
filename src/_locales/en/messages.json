@@ -1,0 +1,471 @@
+{
+  "extensionName": {
+    "message": "Page to Markdown",
+    "description": "Extension name"
+  },
+  "extensionDescription": {
+    "message": "Save the main content of the current page as readable Markdown. Developed by JajaGens for non-commercial use.",
+    "description": "Extension description"
+  },
+  "actionDownloadTitle": {
+    "message": "Download page as Markdown",
+    "description": "Browser action tooltip"
+  },
+  "commandDownloadPage": {
+    "message": "Download page as Markdown",
+    "description": "Keyboard command description"
+  },
+  "contextMenuDownloadPage": {
+    "message": "Download page as Markdown"
+  },
+  "contextMenuDownloadSelection": {
+    "message": "Download selection as Markdown"
+  },
+  "pageTitle": {
+    "message": "Page to Markdown"
+  },
+  "offscreenTitle": {
+    "message": "Page to Markdown background download"
+  },
+  "subtitle": {
+    "message": "Save the main content of the page as Markdown."
+  },
+  "statusPreparing": {
+    "message": "Preparing the page…"
+  },
+  "resultAriaLabel": {
+    "message": "Result"
+  },
+  "markdownStatsAriaLabel": {
+    "message": "Markdown statistics"
+  },
+  "initialCharacters": {
+    "message": "0 characters"
+  },
+  "initialHeadings": {
+    "message": "0 headings"
+  },
+  "previewAriaLabel": {
+    "message": "Markdown preview"
+  },
+  "actionsAriaLabel": {
+    "message": "Actions"
+  },
+  "download": {
+    "message": "Download"
+  },
+  "copyMarkdown": {
+    "message": "Copy Markdown"
+  },
+  "downloadSelection": {
+    "message": "Download selected text as .md"
+  },
+  "retry": {
+    "message": "Retry"
+  },
+  "batchTitle": {
+    "message": "Batch export"
+  },
+  "batchDescription": {
+    "message": "Save several tabs to a separate Downloads folder."
+  },
+  "batchLimit": {
+    "message": "up to 50"
+  },
+  "batchPermissionRequired": {
+    "message": "One-time access to regular websites is required to list tabs."
+  },
+  "grantAccess": {
+    "message": "Allow access and show tabs"
+  },
+  "refreshTabs": {
+    "message": "Refresh list"
+  },
+  "selectAllTabs": {
+    "message": "Select all available tabs"
+  },
+  "batchTabsAriaLabel": {
+    "message": "Tabs for batch export"
+  },
+  "initialSelectedCount": {
+    "message": "Selected: 0"
+  },
+  "downloadSelectedTabs": {
+    "message": "Download selected tabs"
+  },
+  "initialProcessedCount": {
+    "message": "Processed: 0 of 0"
+  },
+  "batchOutputLabel": {
+    "message": "Output format"
+  },
+  "batchOutputSeparate": {
+    "message": "Separate .md files"
+  },
+  "batchOutputCombined": {
+    "message": "Single combined .md"
+  },
+  "batchOutputZip": {
+    "message": "ZIP archive"
+  },
+  "batchOutputSaved": {
+    "message": "Output format saved."
+  },
+  "batchOutputItemTitle": {
+    "message": "Output file"
+  },
+  "lastReport": {
+    "message": "Last report"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "filenameTemplateLabel": {
+    "message": "Filename template"
+  },
+  "tokenHelp": {
+    "message": "Tokens: {slug}, {title}, {domain}, {date}"
+  },
+  "filenameNow": {
+    "message": "Current filename:"
+  },
+  "subfolderLabel": {
+    "message": "Folder inside Downloads"
+  },
+  "subfolderPlaceholder": {
+    "message": "for example, articles/2026"
+  },
+  "subfolderHelp": {
+    "message": "Relative path inside Downloads. Example:"
+  },
+  "batchSubfolderLabel": {
+    "message": "Folder for batch export"
+  },
+  "batchSubfolderPlaceholder": {
+    "message": "for example, batch or articles/2026"
+  },
+  "batchSubfolderHelp": {
+    "message": "Relative path inside Downloads. Default:"
+  },
+  "languageLabel": {
+    "message": "Interface language"
+  },
+  "languageAuto": {
+    "message": "Auto (Chrome language)"
+  },
+  "languageRussian": {
+    "message": "Русский"
+  },
+  "languageEnglish": {
+    "message": "English"
+  },
+  "languageHelp": {
+    "message": "Choose a language for the popup, menus and notifications."
+  },
+  "saveSettings": {
+    "message": "Save settings"
+  },
+  "shortcutLabel": {
+    "message": "Keyboard shortcut"
+  },
+  "shortcutLoading": {
+    "message": "Loading…"
+  },
+  "configureShortcut": {
+    "message": "Configure"
+  },
+  "developerAriaLabel": {
+    "message": "Developer information"
+  },
+  "developerLabel": {
+    "message": "Developer"
+  },
+  "charactersCount": {
+    "message": "$1 characters",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1,024"
+      }
+    }
+  },
+  "headingsCount": {
+    "message": "$1 headings",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "7"
+      }
+    }
+  },
+  "selectedCount": {
+    "message": "Selected: $1 of $2",
+    "placeholders": {
+      "selected": {
+        "content": "$1",
+        "example": "2"
+      },
+      "total": {
+        "content": "$2",
+        "example": "5"
+      }
+    }
+  },
+  "processedCount": {
+    "message": "Processed: $1 of $2",
+    "placeholders": {
+      "completed": {
+        "content": "$1",
+        "example": "2"
+      },
+      "total": {
+        "content": "$2",
+        "example": "5"
+      }
+    }
+  },
+  "batchProgressStatus": {
+    "message": "Batch export: $1 of $2…",
+    "placeholders": {
+      "completed": {
+        "content": "$1",
+        "example": "2"
+      },
+      "total": {
+        "content": "$2",
+        "example": "5"
+      }
+    }
+  },
+  "batchSummary": {
+    "message": "Successful: $1. Failed: $2. Total: $3.",
+    "placeholders": {
+      "succeeded": {
+        "content": "$1",
+        "example": "4"
+      },
+      "failed": {
+        "content": "$2",
+        "example": "1"
+      },
+      "total": {
+        "content": "$3",
+        "example": "5"
+      }
+    }
+  },
+  "batchCompleteStatus": {
+    "message": "Batch export finished: $1 successful, $2 failed.",
+    "placeholders": {
+      "succeeded": {
+        "content": "$1",
+        "example": "4"
+      },
+      "failed": {
+        "content": "$2",
+        "example": "1"
+      }
+    }
+  },
+  "startBatchStatus": {
+    "message": "Starting batch export for $1 tabs…",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      }
+    }
+  },
+  "fileLabel": {
+    "message": "File: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "article.md"
+      }
+    }
+  },
+  "tabFallback": {
+    "message": "Tab $1",
+    "placeholders": {
+      "tabId": {
+        "content": "$1",
+        "example": "42"
+      }
+    }
+  },
+  "tabUnknown": {
+    "message": "Tab"
+  },
+  "urlUnavailable": {
+    "message": "URL unavailable"
+  },
+  "batchChooseTabs": {
+    "message": "Choose the tabs you want to save."
+  },
+  "batchNoTabs": {
+    "message": "There are no available http(s) tabs in the current window."
+  },
+  "batchListError": {
+    "message": "Could not get the tab list. Try again."
+  },
+  "batchPermissionCheckError": {
+    "message": "Could not check the browser permission."
+  },
+  "batchPermissionMissing": {
+    "message": "Allow access to regular websites first."
+  },
+  "batchAccessCancelled": {
+    "message": "Access was not granted. Batch export was cancelled."
+  },
+  "batchAccessError": {
+    "message": "The browser did not grant access to the tabs."
+  },
+  "batchNoSelection": {
+    "message": "Select at least one tab."
+  },
+  "batchStartError": {
+    "message": "Could not start batch export."
+  },
+  "batchStarted": {
+    "message": "Batch export started…"
+  },
+  "batchAlreadyRunning": {
+    "message": "Batch export is already running."
+  },
+  "statusReady": {
+    "message": "Ready. The result can be downloaded or copied."
+  },
+  "statusSaving": {
+    "message": "Saving Markdown…"
+  },
+  "statusDone": {
+    "message": "Done: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "article.md"
+      }
+    }
+  },
+  "copySuccess": {
+    "message": "Markdown copied to the clipboard."
+  },
+  "copyError": {
+    "message": "Could not copy Markdown. Allow clipboard access."
+  },
+  "selectionProcessing": {
+    "message": "Processing the selection…"
+  },
+  "selectionSaved": {
+    "message": "Selection saved: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "selection.md"
+      }
+    }
+  },
+  "pageSaved": {
+    "message": "Page saved: $1",
+    "placeholders": {
+      "filename": {
+        "content": "$1",
+        "example": "article.md"
+      }
+    }
+  },
+  "settingsFixErrors": {
+    "message": "Fix the settings and try again."
+  },
+  "settingsSaved": {
+    "message": "Settings saved."
+  },
+  "settingsSaveError": {
+    "message": "Could not save settings."
+  },
+  "languageUpdated": {
+    "message": "Interface language updated."
+  },
+  "shortcutNotAssigned": {
+    "message": "Not assigned"
+  },
+  "shortcutUnavailable": {
+    "message": "Unavailable"
+  },
+  "filenameEmpty": {
+    "message": "Filename template cannot be empty."
+  },
+  "filenameControlChars": {
+    "message": "Filename template contains control characters."
+  },
+  "filenamePath": {
+    "message": "Filename must not contain a path."
+  },
+  "filenameUnknownToken": {
+    "message": "Filename template contains an unknown token."
+  },
+  "subfolderRelative": {
+    "message": "Folder must be a relative path inside Downloads."
+  },
+  "subfolderControlChars": {
+    "message": "Folder contains control characters."
+  },
+  "subfolderSegment": {
+    "message": "Folder contains an invalid segment."
+  },
+  "errorPageLoading": {
+    "message": "The page is still loading. Try again."
+  },
+  "errorNoSelection": {
+    "message": "Select a fragment of the page first."
+  },
+  "errorAccessDenied": {
+    "message": "The browser did not allow access to this page."
+  },
+  "errorUnsupportedPage": {
+    "message": "This page is not supported. Open a regular http(s) page."
+  },
+  "errorTabUnavailable": {
+    "message": "The tab was closed or is no longer available."
+  },
+  "errorNoContent": {
+    "message": "Could not find the main content of the page."
+  },
+  "errorResourceLimit": {
+    "message": "The page is too large to process safely."
+  },
+  "errorBatchOutputLimit": {
+    "message": "The combined batch is too large. Use separate files or fewer tabs."
+  },
+  "errorProcessor": {
+    "message": "Could not process the page. Try again."
+  },
+  "errorOffscreenNotReady": {
+    "message": "Could not prepare the download. Try again."
+  },
+  "errorGeneric": {
+    "message": "Could not complete the operation. Try again."
+  },
+  "downloadCreationError": {
+    "message": "Could not create the download."
+  },
+  "downloadInterrupted": {
+    "message": "The download was interrupted. Try again."
+  },
+  "downloadTimeout": {
+    "message": "The download did not finish in time. Try again."
+  },
+  "blobUrlError": {
+    "message": "Could not create the download URL."
+  },
+  "notificationTitle": {
+    "message": "Page to Markdown"
+  },
+  "batchCompleteTitle": {
+    "message": "Batch export finished"
+  },
+  "batchNotificationTitle": {
+    "message": "Batch export"
+  }
+}

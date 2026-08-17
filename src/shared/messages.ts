@@ -11,12 +11,24 @@ export interface OffscreenReadyResponse {
 export interface OffscreenCreateBlobMessage {
   type: 'create-markdown-blob';
   content: string;
+  /** 'combined' raises the size limit to the aggregated batch budget. */
+  kind?: 'page' | 'combined';
 }
 
 export interface OffscreenCreateBlobResponse {
   ok: boolean;
   blobUrl?: string;
   error?: string;
+}
+
+export interface OffscreenZipFile {
+  name: string;
+  content: string;
+}
+
+export interface OffscreenCreateZipBlobMessage {
+  type: 'create-zip-blob';
+  files: OffscreenZipFile[];
 }
 
 export interface OffscreenRevokeBlobMessage {

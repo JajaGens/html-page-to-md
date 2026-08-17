@@ -3,7 +3,7 @@ import { protectReservedName, slugifyUrl } from './slug';
  * Page to Markdown — developed by JajaGens.
  * Non-commercial use only. See the repository LICENSE for full terms.
  */
-import type { ExportSettings, PageMetadata } from './types';
+import type { BatchOutputMode, ExportSettings, PageMetadata } from './types';
 
 export const SETTINGS_KEY = 'exportSettings';
 export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
@@ -11,10 +11,12 @@ export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
   filenameTemplate: '{slug}.md',
   subfolder: '',
   batchSubfolder: 'batch',
+  batchOutput: 'separate',
 };
 
 const TOKEN_RE = /\{([^{}]*)\}/gu;
 const ALLOWED_TOKENS = new Set(['slug', 'title', 'domain', 'date']);
+const ALLOWED_BATCH_OUTPUT = new Set<BatchOutputMode>(['separate', 'combined', 'zip']);
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/gu;
 const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*]/gu;
 const MAX_FILENAME_LENGTH = 120;
@@ -26,9 +28,18 @@ export interface ResolvedFilenameContext {
   date: string;
 }
 
+export type SettingsValidationError =
+  | 'filenameEmpty'
+  | 'filenameControlChars'
+  | 'filenamePath'
+  | 'filenameUnknownToken'
+  | 'subfolderRelative'
+  | 'subfolderControlChars'
+  | 'subfolderSegment';
+
 export interface ValidationResult {
   value?: string;
-  error?: string;
+  error?: SettingsValidationError;
 }
 
 function safeText(value: string): string {
@@ -49,11 +60,17 @@ function safeSubfolderSegment(value: string): string {
     .trim();
 }
 
-function dateToken(date = new Date()): string {
+export function dateToken(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+export function normalizeBatchOutput(value: unknown): BatchOutputMode {
+  return typeof value === 'string' && ALLOWED_BATCH_OUTPUT.has(value as BatchOutputMode)
+    ? value as BatchOutputMode
+    : 'separate';
 }
 
 export function filenameTokenValues(
@@ -84,16 +101,16 @@ function hasKnownTokens(template: string): boolean {
 
 export function validateFilenameTemplate(template: string): ValidationResult {
   const trimmed = template.trim();
-  if (!trimmed) return { error: 'Шаблон имени не может быть пустым.' };
+  if (!trimmed) return { error: 'filenameEmpty' };
   if (CONTROL_CHARS_RE.test(trimmed)) {
     CONTROL_CHARS_RE.lastIndex = 0;
-    return { error: 'Шаблон содержит управляющие символы.' };
+    return { error: 'filenameControlChars' };
   }
   if (trimmed.includes('/') || trimmed.includes('\\')) {
-    return { error: 'Имя файла не должно содержать путь.' };
+    return { error: 'filenamePath' };
   }
   if (!hasKnownTokens(trimmed) || /[{}]/u.test(trimmed.replace(TOKEN_RE, ''))) {
-    return { error: 'Шаблон содержит неизвестный токен.' };
+    return { error: 'filenameUnknownToken' };
   }
   return { value: trimmed };
 }
@@ -107,11 +124,11 @@ export function validateSubfolder(subfolder: string): ValidationResult {
     normalized.includes('://') ||
     normalized.split('/').some((segment) => segment === '..')
   ) {
-    return { error: 'Папка должна быть относительным путём внутри Downloads.' };
+    return { error: 'subfolderRelative' };
   }
   if (CONTROL_CHARS_RE.test(normalized)) {
     CONTROL_CHARS_RE.lastIndex = 0;
-    return { error: 'Папка содержит управляющие символы.' };
+    return { error: 'subfolderControlChars' };
   }
 
   const segments = normalized
@@ -120,7 +137,7 @@ export function validateSubfolder(subfolder: string): ValidationResult {
     .filter(Boolean);
   if (!segments.length) return { value: '' };
   if (segments.some((segment) => segment === '.' || segment === '..')) {
-    return { error: 'Папка содержит недопустимый сегмент.' };
+    return { error: 'subfolderSegment' };
   }
   return { value: segments.join('/') };
 }
@@ -147,6 +164,7 @@ export function normalizeExportSettings(value: unknown): ExportSettings {
     subfolder: subfolderResult.value ?? '',
     batchSubfolder:
       batchSubfolderResult.value ?? DEFAULT_EXPORT_SETTINGS.batchSubfolder,
+    batchOutput: normalizeBatchOutput(candidate.batchOutput),
   };
 }
 
