@@ -66,6 +66,9 @@
           <button id="batch-refresh-button" class="button button-secondary" type="button" data-i18n="refreshTabs" hidden>
             Refresh list
           </button>
+          <button id="batch-revoke-button" class="button button-secondary" type="button" data-i18n="revokeAccess" hidden>
+            Revoke access
+          </button>
         </div>
 
         <div id="batch-picker" class="batch-picker" hidden>
@@ -107,7 +110,12 @@
       </section>
 
       <details class="settings">
-        <summary data-i18n="settings">Settings</summary>
+        <summary>
+          <span data-i18n="settings">Settings</span>
+          <span id="settings-unsaved" class="section-badge" data-i18n="settingsUnsavedBadge" hidden>
+            Unsaved
+          </span>
+        </summary>
         <div class="settings-content">
           <label for="filename-template" data-i18n="filenameTemplateLabel">Filename template</label>
           <input id="filename-template" type="text" autocomplete="off" spellcheck="false" />

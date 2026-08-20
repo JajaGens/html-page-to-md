@@ -1,4 +1,5 @@
 import { protectReservedName, slugifyUrl } from './slug';
+import { browserApi } from './browser-api';
 /**
  * Page to Markdown — developed by JajaGens.
  * Non-commercial use only. See the repository LICENSE for full terms.
@@ -170,7 +171,7 @@ export function normalizeExportSettings(value: unknown): ExportSettings {
 
 export async function loadExportSettings(): Promise<ExportSettings> {
   try {
-    const stored = await chrome.storage.local.get({
+    const stored = await browserApi.storage.local.get({
       [SETTINGS_KEY]: DEFAULT_EXPORT_SETTINGS,
     });
     return normalizeExportSettings(stored[SETTINGS_KEY]);
@@ -179,10 +180,33 @@ export async function loadExportSettings(): Promise<ExportSettings> {
   }
 }
 
-export async function saveExportSettings(settings: ExportSettings): Promise<void> {
-  await chrome.storage.local.set({
-    [SETTINGS_KEY]: normalizeExportSettings(settings),
+export function saveExportSettings(settings: ExportSettings): Promise<void> {
+  // Route full-object writes through the same queue as field patches. This
+  // prevents an options save from racing a batch-output change.
+  return updateExportSettings(normalizeExportSettings(settings)).then(() => undefined);
+}
+
+let settingsUpdateQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Merge a settings patch against the latest stored value in a serialized
+ * queue. Popup controls update different fields, so full-object writes from
+ * concurrent handlers must not erase each other's changes.
+ */
+export function updateExportSettings(
+  patch: Partial<ExportSettings>,
+): Promise<ExportSettings> {
+  const operation = settingsUpdateQueue.then(async () => {
+    const current = await loadExportSettings();
+    const next = normalizeExportSettings({ ...current, ...patch });
+    await browserApi.storage.local.set({ [SETTINGS_KEY]: next });
+    return next;
   });
+  settingsUpdateQueue = operation.then(
+    () => undefined,
+    () => undefined,
+  );
+  return operation;
 }
 
 export function filenameForMetadata(

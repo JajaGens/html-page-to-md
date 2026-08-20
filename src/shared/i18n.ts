@@ -3,6 +3,8 @@
  * Non-commercial use only. See the repository LICENSE for full terms.
  */
 
+import { browserApi } from './browser-api';
+
 export type SupportedLocale = 'en' | 'ru';
 export type LanguagePreference = 'auto' | SupportedLocale;
 export type I18nSubstitution = string | number;
@@ -19,8 +21,7 @@ let activeMessages: Record<string, string> = {};
 let initialization: Promise<void> | null = null;
 
 function getI18nApi(): typeof chrome.i18n | null {
-  if (typeof chrome === 'undefined' || !chrome.i18n) return null;
-  return chrome.i18n;
+  return browserApi.i18n ?? null;
 }
 
 function getBrowserLocale(): SupportedLocale {
@@ -46,8 +47,8 @@ export function getLanguagePreference(): LanguagePreference {
 }
 
 function getRuntimeUrl(path: string): string {
-  if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
-    return chrome.runtime.getURL(path);
+  if (browserApi.runtime?.getURL) {
+    return browserApi.runtime.getURL(path);
   }
   return path;
 }
@@ -74,9 +75,9 @@ async function activateLanguagePreference(preference: LanguagePreference): Promi
 }
 
 async function readStoredLanguagePreference(): Promise<LanguagePreference> {
-  if (typeof chrome === 'undefined' || !chrome.storage?.local) return 'auto';
+  if (!browserApi.storage?.local) return 'auto';
   try {
-    const stored = await chrome.storage.local.get(LANGUAGE_PREFERENCE_KEY);
+    const stored = await browserApi.storage.local.get(LANGUAGE_PREFERENCE_KEY);
     return normalizeLanguagePreference(stored[LANGUAGE_PREFERENCE_KEY]);
   } catch {
     return 'auto';
@@ -106,8 +107,8 @@ export async function saveLanguagePreference(
     ? {}
     : await loadLocaleMessages(normalized);
 
-  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    await chrome.storage.local.set({ [LANGUAGE_PREFERENCE_KEY]: normalized });
+  if (browserApi.storage?.local) {
+    await browserApi.storage.local.set({ [LANGUAGE_PREFERENCE_KEY]: normalized });
   }
   activeMessages = nextMessages;
   languagePreference = normalized;

@@ -78,6 +78,15 @@
   "grantAccess": {
     "message": "Allow access and show tabs"
   },
+  "revokeAccess": {
+    "message": "Revoke access"
+  },
+  "batchAccessRevoked": {
+    "message": "Access to regular websites was revoked."
+  },
+  "batchRevokeError": {
+    "message": "Could not revoke website access."
+  },
   "refreshTabs": {
     "message": "Refresh list"
   },
@@ -113,6 +122,9 @@
   },
   "batchOutputItemTitle": {
     "message": "Output file"
+  },
+  "batchOutputError": {
+    "message": "Could not create the batch output: $1"
   },
   "lastReport": {
     "message": "Last report"
@@ -381,6 +393,12 @@
   "settingsSaved": {
     "message": "Settings saved."
   },
+  "settingsUnsavedBadge": {
+    "message": "Unsaved"
+  },
+  "settingsUnsaved": {
+    "message": "You have unsaved settings changes."
+  },
   "settingsSaveError": {
     "message": "Could not save settings."
   },
@@ -455,6 +473,9 @@
   },
   "downloadTimeout": {
     "message": "The download did not finish in time. Try again."
+  },
+  "downloadRecoveryAmbiguous": {
+    "message": "An earlier download could not be identified safely. It was not repeated."
   },
   "blobUrlError": {
     "message": "Could not create the download URL."

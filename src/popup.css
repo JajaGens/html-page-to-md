@@ -558,6 +558,11 @@ button:disabled {
   user-select: none;
 }
 
+#settings-unsaved {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
 .settings-content {
   display: grid;
   gap: 6px;

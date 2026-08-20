@@ -78,6 +78,15 @@
   "grantAccess": {
     "message": "Разрешить доступ и показать вкладки"
   },
+  "revokeAccess": {
+    "message": "Отозвать доступ"
+  },
+  "batchAccessRevoked": {
+    "message": "Доступ к обычным сайтам отозван."
+  },
+  "batchRevokeError": {
+    "message": "Не удалось отозвать доступ к сайтам."
+  },
   "refreshTabs": {
     "message": "Обновить список"
   },
@@ -113,6 +122,9 @@
   },
   "batchOutputItemTitle": {
     "message": "Итоговый файл"
+  },
+  "batchOutputError": {
+    "message": "Не удалось создать итоговый файл: $1"
   },
   "lastReport": {
     "message": "Последний отчёт"
@@ -381,6 +393,12 @@
   "settingsSaved": {
     "message": "Настройки сохранены."
   },
+  "settingsUnsavedBadge": {
+    "message": "Не сохранено"
+  },
+  "settingsUnsaved": {
+    "message": "Есть несохранённые изменения настроек."
+  },
   "settingsSaveError": {
     "message": "Не удалось сохранить настройки."
   },
@@ -455,6 +473,9 @@
   },
   "downloadTimeout": {
     "message": "Скачивание не завершилось вовремя. Попробуйте ещё раз."
+  },
+  "downloadRecoveryAmbiguous": {
+    "message": "Не удалось безопасно определить ранее начатое скачивание. Повтор не выполнялся."
   },
   "blobUrlError": {
     "message": "Не удалось создать URL для скачивания."

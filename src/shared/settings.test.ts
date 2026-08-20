@@ -9,6 +9,7 @@ import {
   normalizeExportSettings,
   saveExportSettings,
   SETTINGS_KEY,
+  updateExportSettings,
   validateFilenameTemplate,
   validateSubfolder,
 } from './settings';
@@ -160,5 +161,22 @@ describe('export settings', () => {
         batchOutput: 'zip',
       },
     });
+  });
+
+  it('merges concurrent settings patches without losing another field', async () => {
+    let stored = { ...DEFAULT_EXPORT_SETTINGS };
+    const get = vi.fn().mockImplementation(async () => ({ [SETTINGS_KEY]: stored }));
+    const set = vi.fn().mockImplementation(async (value: Record<string, unknown>) => {
+      stored = value[SETTINGS_KEY] as typeof stored;
+    });
+    vi.stubGlobal('chrome', { storage: { local: { get, set } } });
+
+    await Promise.all([
+      updateExportSettings({ filenameTemplate: '{date}-{slug}.md' }),
+      updateExportSettings({ batchOutput: 'zip' }),
+    ]);
+
+    expect(stored.filenameTemplate).toBe('{date}-{slug}.md');
+    expect(stored.batchOutput).toBe('zip');
   });
 });

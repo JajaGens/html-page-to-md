@@ -14,7 +14,7 @@ import {
   filenameTokenValues,
   loadExportSettings,
   normalizeBatchOutput,
-  saveExportSettings,
+  updateExportSettings,
   validateFilenameTemplate,
   validateSubfolder,
 } from './shared/settings';
@@ -36,11 +36,15 @@ import {
   t,
 } from './shared/i18n';
 import { markdownPreview } from './shared/markdown';
+import { waitForDownloadCompletion } from './shared/download';
+import { browserApi, shortcutSettingsUrl } from './shared/browser-api';
 import type {
   BatchCompleteMessage,
   BatchProgressMessage,
   BatchStartMessage,
   BatchStartResponse,
+  BatchStatusMessage,
+  BatchStatusResponse,
 } from './shared/messages';
 import type { BatchReport, ExportSettings, ProcessedPage } from './shared/types';
 
@@ -62,6 +66,7 @@ const batchSubfolderError = requiredElement<HTMLParagraphElement>('#batch-subfol
 const languageSelect = requiredElement<HTMLSelectElement>('#language-select');
 const saveSettingsButton = requiredElement<HTMLButtonElement>('#save-settings-button');
 const settingsStatus = requiredElement<HTMLParagraphElement>('#settings-status');
+const settingsUnsavedBadge = requiredElement<HTMLElement>('#settings-unsaved');
 const shortcutValue = requiredElement<HTMLSpanElement>('#shortcut-value');
 const shortcutButton = requiredElement<HTMLButtonElement>('#shortcut-button');
 const tokenSlug = requiredElement<HTMLElement>('#token-slug');
@@ -71,6 +76,7 @@ const tokenDate = requiredElement<HTMLElement>('#token-date');
 const filenamePreview = requiredElement<HTMLElement>('#filename-preview');
 const batchPermissionMessage = requiredElement<HTMLParagraphElement>('#batch-permission-message');
 const batchPermissionButton = requiredElement<HTMLButtonElement>('#batch-permission-button');
+const batchRevokeButton = requiredElement<HTMLButtonElement>('#batch-revoke-button');
 const batchRefreshButton = requiredElement<HTMLButtonElement>('#batch-refresh-button');
 const batchPicker = requiredElement<HTMLElement>('#batch-picker');
 const batchSelectAll = requiredElement<HTMLInputElement>('#batch-select-all');
@@ -103,8 +109,8 @@ let batchJobId: string | null = null;
 let batchTabs: chrome.tabs.Tab[] = [];
 let selectedBatchTabIds = new Set<number>();
 let lastBatchReport: BatchReport | null = null;
-let batchOutputSaveQueue: Promise<void> = Promise.resolve();
-let batchOutputSaveInFlight: Promise<void> | null = null;
+let settingsSaveInFlight: Promise<ExportSettings> | null = null;
+let batchStatusChecked = false;
 
 function requiredElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -131,7 +137,23 @@ function setActionsEnabled(enabled: boolean): void {
   downloadButton.disabled = !canUsePageActions;
   copyButton.disabled = !canUsePageActions;
   selectionButton.disabled = !canUsePageActions;
-  saveSettingsButton.disabled = !enabled || batchRunning;
+  // Settings are useful even when the current tab is unsupported or failed
+  // to load. Only an active batch locks the controls.
+  saveSettingsButton.disabled = batchRunning;
+}
+
+function queueSettingsUpdate(patch: Partial<ExportSettings>): Promise<ExportSettings> {
+  const operation = updateExportSettings(patch);
+  settingsSaveInFlight = operation;
+  void operation.then(
+    () => {
+      if (settingsSaveInFlight === operation) settingsSaveInFlight = null;
+    },
+    () => {
+      if (settingsSaveInFlight === operation) settingsSaveInFlight = null;
+    },
+  );
+  return operation;
 }
 
 function mapError(error: unknown): string {
@@ -166,9 +188,30 @@ function renderFilenameTokens(result: ProcessedPage | null): void {
   updateFilenamePreview();
 }
 
+function hasUnsavedSettings(): boolean {
+  const template = validateFilenameTemplate(templateInput.value);
+  const subfolder = validateSubfolder(subfolderInput.value);
+  const batchSubfolder = validateSubfolder(batchSubfolderInput.value);
+  return (template.value !== undefined && template.value !== settings.filenameTemplate)
+    || (subfolder.value !== undefined && subfolder.value !== settings.subfolder)
+    || (batchSubfolder.value !== undefined && batchSubfolder.value !== settings.batchSubfolder)
+    || normalizeLanguagePreference(languageSelect.value) !== getLanguagePreference();
+}
+
+function updateUnsavedIndicator(): void {
+  const unsaved = hasUnsavedSettings();
+  settingsUnsavedBadge.hidden = !unsaved;
+  if (unsaved) {
+    setMessage(settingsStatus, t('settingsUnsaved'));
+  } else if (settingsStatus.textContent === t('settingsUnsaved')) {
+    setMessage(settingsStatus, '');
+  }
+}
+
 function updateFilenamePreview(): void {
   if (!pageResult) {
     filenamePreview.textContent = '—';
+    updateUnsavedIndicator();
     return;
   }
   const validation = validateFilenameTemplate(templateInput.value);
@@ -192,11 +235,13 @@ function updateFilenamePreview(): void {
     batchSubfolder: settings.batchSubfolder,
     batchOutput: settings.batchOutput,
   });
+  updateUnsavedIndicator();
 }
 
 function updateBatchSubfolderFeedback(): void {
   const result = validateSubfolder(batchSubfolderInput.value);
   setMessage(batchSubfolderError, result.error ? t(result.error) : '');
+  updateUnsavedIndicator();
 }
 
 function renderBatchSelectionState(): void {
@@ -207,15 +252,16 @@ function renderBatchSelectionState(): void {
   ]);
   batchSelectAll.checked = batchTabs.length > 0 && selectedCount === batchTabs.length;
   batchSelectAll.indeterminate = selectedCount > 0 && selectedCount < batchTabs.length;
-  batchStartButton.disabled = batchRunning || selectedCount === 0;
+  batchStartButton.disabled = batchRunning || !batchStatusChecked || selectedCount === 0;
 }
 
 function setBatchControlsEnabled(enabled: boolean): void {
   batchPermissionButton.disabled = !enabled;
+  batchRevokeButton.disabled = !enabled;
   batchRefreshButton.disabled = !enabled;
   batchSelectAll.disabled = !enabled || batchTabs.length === 0;
   batchOutputMode.disabled = !enabled;
-  batchStartButton.disabled = !enabled || selectedBatchTabIds.size === 0;
+  batchStartButton.disabled = !enabled || !batchStatusChecked || selectedBatchTabIds.size === 0;
   batchTabsContainer
     .querySelectorAll<HTMLInputElement>('input[data-batch-tab-id]')
     .forEach((checkbox) => {
@@ -282,7 +328,7 @@ async function refreshBatchTabs(): Promise<void> {
   if (batchRunning) return;
   batchRefreshButton.disabled = true;
   try {
-    const tabs = await chrome.tabs.query({ currentWindow: true });
+    const tabs = await browserApi.tabs.query({ currentWindow: true });
     batchTabs = tabs
       .filter((tab) => typeof tab.id === 'number' && isSupportedPage(tab.url))
       .sort((left, right) => (left.index ?? 0) - (right.index ?? 0))
@@ -310,6 +356,7 @@ async function refreshBatchTabs(): Promise<void> {
 
 function showBatchPermissionState(granted: boolean): void {
   batchPermissionButton.hidden = granted;
+  batchRevokeButton.hidden = !granted;
   batchRefreshButton.hidden = !granted;
   batchPicker.hidden = !granted;
   if (!granted) {
@@ -319,7 +366,7 @@ function showBatchPermissionState(granted: boolean): void {
 
 async function loadBatchAccess(): Promise<void> {
   try {
-    const granted = await chrome.permissions.contains({
+    const granted = await browserApi.permissions.contains({
       origins: [...BATCH_HOST_ORIGINS],
     });
     showBatchPermissionState(granted);
@@ -335,7 +382,7 @@ async function requestBatchAccess(): Promise<void> {
   batchPermissionButton.disabled = true;
   try {
     // Keep this API call directly in the click handler to preserve the browser gesture.
-    const granted = await chrome.permissions.request({
+    const granted = await browserApi.permissions.request({
       origins: [...BATCH_HOST_ORIGINS],
     });
     if (!granted) {
@@ -349,6 +396,29 @@ async function requestBatchAccess(): Promise<void> {
   } finally {
     batchPermissionButton.disabled = false;
     setBatchControlsEnabled(!batchRunning);
+  }
+}
+
+async function revokeBatchAccess(): Promise<void> {
+  if (batchRunning) return;
+  batchRevokeButton.disabled = true;
+  try {
+    const removed = await browserApi.permissions.remove({
+      origins: [...BATCH_HOST_ORIGINS],
+    });
+    if (!removed) {
+      setMessage(batchPermissionMessage, t('batchRevokeError'), 'error');
+      return;
+    }
+    batchTabs = [];
+    selectedBatchTabIds.clear();
+    renderBatchTabs();
+    showBatchPermissionState(false);
+    setMessage(batchPermissionMessage, t('batchAccessRevoked'), 'success');
+  } catch {
+    setMessage(batchPermissionMessage, t('batchRevokeError'), 'error');
+  } finally {
+    batchRevokeButton.disabled = batchRunning;
   }
 }
 
@@ -376,6 +446,10 @@ function renderBatchReport(report: BatchReport): void {
   ]);
   if (report.outputFile) {
     batchReportFile.textContent = t('fileLabel', [report.outputFile]);
+  } else if (report.outputError) {
+    batchReportFile.textContent = t('batchOutputError', [
+      report.outputErrorKey ? t(report.outputErrorKey) : report.outputError,
+    ]);
   } else {
     batchReportFile.textContent = '';
   }
@@ -417,7 +491,7 @@ function renderBatchReport(report: BatchReport): void {
 
 async function loadLastBatchReport(): Promise<void> {
   try {
-    const stored = await chrome.storage.local.get(LAST_BATCH_REPORT_KEY);
+    const stored = await browserApi.storage.local.get(LAST_BATCH_REPORT_KEY);
     const report = normalizeBatchReport(stored[LAST_BATCH_REPORT_KEY]);
     if (report) renderBatchReport(report);
   } catch {
@@ -425,8 +499,44 @@ async function loadLastBatchReport(): Promise<void> {
   }
 }
 
+function adoptRunningBatch(jobId: string): void {
+  batchJobId = jobId;
+  batchRunning = true;
+  batchStatusChecked = true;
+  setActionsEnabled(Boolean(pageResult));
+  setBatchControlsEnabled(false);
+}
+
+async function restoreBatchState(): Promise<void> {
+  try {
+    const response = await browserApi.runtime.sendMessage<
+      BatchStatusMessage,
+      BatchStatusResponse
+    >({ type: 'batch-status' });
+    const active = response?.ok ? response.active : undefined;
+    if (active) {
+      adoptRunningBatch(active.jobId);
+      renderBatchProgress({
+        type: 'batch-progress',
+        jobId: active.jobId,
+        completed: active.completed,
+        total: active.total,
+        succeeded: active.succeeded,
+        failed: active.failed,
+      });
+    }
+  } catch {
+    // The worker may be starting. It still rejects a duplicate start, while
+    // the popup remains usable after the status check completes.
+  } finally {
+    batchStatusChecked = true;
+    renderBatchSelectionState();
+  }
+}
+
 function handleBatchProgress(message: BatchProgressMessage): void {
-  if (!batchJobId || message.jobId !== batchJobId) return;
+  if (batchJobId && message.jobId !== batchJobId) return;
+  if (!batchJobId) adoptRunningBatch(message.jobId);
   renderBatchProgress(message);
   setStatus(t('batchProgressStatus', [
     formatNumber(message.completed),
@@ -438,25 +548,27 @@ function handleBatchComplete(message: BatchCompleteMessage): void {
   if (batchJobId && message.jobId !== batchJobId) return;
   batchJobId = null;
   batchRunning = false;
+  batchStatusChecked = true;
   batchProgress.hidden = true;
   renderBatchReport(message.report);
+  setBatchControlsEnabled(true);
   renderBatchSelectionState();
   setActionsEnabled(Boolean(pageResult));
   setStatus(t('batchCompleteStatus', [
     formatNumber(message.report.succeeded),
     formatNumber(message.report.failed),
-  ]), message.report.failed ? 'error' : 'success');
+  ]), message.report.failed || message.report.outputError ? 'error' : 'success');
 }
 
 async function handleStartBatch(): Promise<void> {
   if (batchRunning) return;
 
-  // The output selector persists asynchronously. Wait for the latest write
+  // Settings controls persist asynchronously. Wait for the latest write
   // before the service worker loads settings, otherwise a fast click can
-  // start the job with the previous "separate" mode.
-  if (batchOutputSaveInFlight) {
+  // start the job with stale filename or output-mode settings.
+  if (settingsSaveInFlight) {
     try {
-      await batchOutputSaveInFlight;
+      await settingsSaveInFlight;
     } catch {
       setMessage(batchOutputStatus, t('settingsSaveError'), 'error');
       return;
@@ -484,7 +596,7 @@ async function handleStartBatch(): Promise<void> {
   setStatus(t('startBatchStatus', [formatNumber(tabIds.length)]));
 
   try {
-    const response = await chrome.runtime.sendMessage<BatchStartMessage, BatchStartResponse>({
+    const response = await browserApi.runtime.sendMessage<BatchStartMessage, BatchStartResponse>({
       type: 'batch-start',
       tabIds,
     });
@@ -510,7 +622,7 @@ async function handleStartBatch(): Promise<void> {
 }
 
 async function getActiveTab(): Promise<chrome.tabs.Tab> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await browserApi.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || !isSupportedPage(tab.url)) {
     throw new Error(UNSUPPORTED_PAGE_ERROR);
   }
@@ -554,14 +666,15 @@ async function downloadMarkdown(content: string, filename: string): Promise<void
     new Blob([content], { type: 'text/markdown;charset=utf-8' }),
   );
   try {
-    await chrome.downloads.download({
+    const downloadId = await browserApi.downloads.download({
       url: blobUrl,
       filename,
       saveAs: false,
       conflictAction: 'uniquify',
     });
+    await waitForDownloadCompletion(downloadId);
   } finally {
-    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 30_000);
+    URL.revokeObjectURL(blobUrl);
   }
 }
 
@@ -639,27 +752,25 @@ async function handleSaveSettings(): Promise<void> {
     return;
   }
 
-  const nextSettings: ExportSettings = {
-    version: 1,
-    filenameTemplate: template.value ?? '{slug}.md',
-    subfolder: subfolder.value ?? '',
-    batchSubfolder: batchSubfolder.value ?? 'batch',
-    // The output mode select saves itself immediately on change.
-    batchOutput: settings.batchOutput,
-  };
   const nextLanguage = normalizeLanguagePreference(languageSelect.value);
   try {
-    await Promise.all([
-      saveExportSettings(nextSettings),
+    const [persistedSettings] = await Promise.all([
+      queueSettingsUpdate({
+        version: 1,
+        filenameTemplate: template.value ?? '{slug}.md',
+        subfolder: subfolder.value ?? '',
+        batchSubfolder: batchSubfolder.value ?? 'batch',
+      }),
       saveLanguagePreference(nextLanguage),
     ]);
-    settings = nextSettings;
+    settings = persistedSettings;
     languageSelect.value = nextLanguage;
     localizeDocument();
     if (pageResult) renderResult(pageResult);
     renderBatchSelectionState();
     if (lastBatchReport) renderBatchReport(lastBatchReport);
     updateFilenamePreview();
+    updateUnsavedIndicator();
     setMessage(settingsStatus, t('settingsSaved'), 'success');
     setStatus(t('languageUpdated'), 'success');
   } catch {
@@ -669,7 +780,7 @@ async function handleSaveSettings(): Promise<void> {
 
 async function loadShortcut(): Promise<void> {
   try {
-    const commands = await chrome.commands.getAll();
+    const commands = await browserApi.commands.getAll();
     const command = commands.find((item) => item.name === 'download-page-markdown');
     shortcutValue.textContent = command?.shortcut || t('shortcutNotAssigned');
   } catch {
@@ -678,36 +789,28 @@ async function loadShortcut(): Promise<void> {
 }
 
 async function openShortcutSettings(): Promise<void> {
-  await chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  await browserApi.tabs.create({ url: shortcutSettingsUrl() });
 }
 
 async function handleBatchOutputChange(): Promise<void> {
   if (batchRunning) return;
   const mode = normalizeBatchOutput(batchOutputMode.value);
-  const nextSettings = { ...settings, batchOutput: mode };
-  const previousSaveQueue = batchOutputSaveQueue;
-  const savePromise = previousSaveQueue.then(() => saveExportSettings(nextSettings));
-  batchOutputSaveQueue = savePromise.catch(() => undefined);
-  batchOutputSaveInFlight = savePromise;
-  settings = nextSettings;
+  settings = { ...settings, batchOutput: mode };
   batchStartButton.disabled = true;
 
   try {
-    await savePromise;
+    settings = await queueSettingsUpdate({ batchOutput: mode });
     setMessage(batchOutputStatus, t('batchOutputSaved'), 'success');
   } catch {
     // Do not roll back a newer selection that is already waiting in the
     // serialized queue.
-    if (batchOutputSaveInFlight === savePromise) {
+    if (settings.batchOutput === mode) {
       settings = await loadExportSettings();
       batchOutputMode.value = settings.batchOutput;
     }
     setMessage(batchOutputStatus, t('settingsSaveError'), 'error');
   } finally {
-    if (batchOutputSaveInFlight === savePromise) {
-      batchOutputSaveInFlight = null;
-      renderBatchSelectionState();
-    }
+    renderBatchSelectionState();
   }
 }
 
@@ -722,6 +825,7 @@ async function initialize(): Promise<void> {
   batchOutputMode.value = settings.batchOutput;
   updateBatchSubfolderFeedback();
   await loadShortcut();
+  await restoreBatchState();
   await Promise.all([
     loadPreview(),
     loadBatchAccess(),
@@ -738,8 +842,10 @@ shortcutButton.addEventListener('click', () => void openShortcutSettings());
 templateInput.addEventListener('input', () => updateFilenamePreview());
 subfolderInput.addEventListener('input', () => updateFilenamePreview());
 batchSubfolderInput.addEventListener('input', () => updateBatchSubfolderFeedback());
+languageSelect.addEventListener('change', () => updateUnsavedIndicator());
 batchOutputMode.addEventListener('change', () => void handleBatchOutputChange());
 batchPermissionButton.addEventListener('click', () => void requestBatchAccess());
+batchRevokeButton.addEventListener('click', () => void revokeBatchAccess());
 batchRefreshButton.addEventListener('click', () => void refreshBatchTabs());
 batchSelectAll.addEventListener('change', () => {
   if (batchSelectAll.checked) {
@@ -752,7 +858,7 @@ batchSelectAll.addEventListener('change', () => {
   renderBatchTabs();
 });
 batchStartButton.addEventListener('click', () => void handleStartBatch());
-chrome.runtime.onMessage.addListener((message: unknown) => {
+browserApi.runtime.onMessage.addListener((message: unknown) => {
   if (!message || typeof message !== 'object') return;
   const candidate = message as {
     type?: unknown;
