@@ -96,6 +96,10 @@ test.describe('built extension', () => {
     expect(background).toContain('downloads.download');
     expect(background).toContain('DOWNLOAD_TIMEOUT');
     expect(background).toContain('outputPhase');
+    expect(background).toContain('downloading');
+    expect(background).toContain('outputDownloadId');
+    expect(background).toContain('closeDocument');
+    expect(background).toContain('batchOutputError');
     expect(offscreen).toContain('create-markdown-blob');
     expect(offscreen).toContain('create-zip-blob');
     expect(offscreen).toContain('application/zip');
@@ -107,11 +111,14 @@ test.describe('built extension', () => {
     expect(background).toContain('batch-start');
     expect(background).toContain('batch-progress');
     expect(background).toContain('batch-complete');
+    expect(background).toContain('onAlarm');
     expect(processor.length).toBeGreaterThan(1000);
     expect(license).toContain('PolyForm Noncommercial License 1.0.0');
     expect(thirdPartyLicenses).toContain('# Third-party licenses');
     expect(thirdPartyLicenses).toContain('@mozilla/readability');
     expect(thirdPartyLicenses).toContain('fflate');
+    expect(thirdPartyLicenses).toContain('@mixmark-io/domino');
+    expect(thirdPartyLicenses).toContain('BSD 2-Clause License');
   });
 
   test('processes a rendered article in Chromium without changing the page', async ({
