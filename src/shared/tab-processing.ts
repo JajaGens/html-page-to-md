@@ -3,6 +3,7 @@
  * Non-commercial use only. See the repository LICENSE for full terms.
  */
 import type { ProcessedPage, SelectionState } from './types';
+import { browserApi } from './browser-api';
 
 export const PAGE_LOADING_ERROR = 'PAGE_LOADING';
 export const NO_SELECTION_ERROR = 'NO_SELECTION';
@@ -28,7 +29,7 @@ export async function waitForTabReady(
 ): Promise<chrome.tabs.Tab> {
   const deadline = Date.now() + Math.max(0, timeoutMs);
   while (true) {
-    const tab = await chrome.tabs.get(tabId);
+    const tab = await browserApi.tabs.get(tabId);
     if (tab.status === 'complete') return tab;
     if (Date.now() >= deadline) throw new Error(PAGE_LOADING_ERROR);
     await delay(TAB_LOAD_POLL_MS);
@@ -49,7 +50,7 @@ async function assertPageReady(
   tabId: number,
   frameId?: number,
 ): Promise<void> {
-  const executions = await chrome.scripting.executeScript({
+  const executions = await browserApi.scripting.executeScript({
     target: executionTarget(tabId, frameId),
     func: () => document.readyState,
   });
@@ -66,12 +67,12 @@ export async function processTab(
   await assertPageReady(tabId, frameId);
   const target = executionTarget(tabId, frameId);
 
-  await chrome.scripting.executeScript({
+  await browserApi.scripting.executeScript({
     target,
     files: ['processor.js'],
   });
 
-  const executions = await chrome.scripting.executeScript({
+  const executions = await browserApi.scripting.executeScript({
     target,
     func: (requestedOperation: Exclude<ProcessorOperation, 'selection-state'>) => {
       const globals = globalThis as typeof globalThis & {
@@ -101,9 +102,9 @@ export async function getTabSelectionState(
   await waitForTabReady(tabId);
   await assertPageReady(tabId, frameId);
   const target = executionTarget(tabId, frameId);
-  await chrome.scripting.executeScript({ target, files: ['processor.js'] });
+  await browserApi.scripting.executeScript({ target, files: ['processor.js'] });
 
-  const executions = await chrome.scripting.executeScript({
+  const executions = await browserApi.scripting.executeScript({
     target,
     func: () => {
       const processor = (
