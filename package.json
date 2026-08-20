@@ -2,7 +2,7 @@
   "name": "page-to-markdown-extension",
   "version": "0.3.0",
   "private": false,
-  "description": "A lightweight Chromium extension that saves the main content of a page as Markdown.",
+  "description": "A lightweight browser extension that saves the main content of a page as Markdown.",
   "author": "JajaGens",
   "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
@@ -15,13 +15,18 @@
   "homepage": "https://github.com/JajaGens/html-page-to-md#readme",
   "type": "module",
   "scripts": {
-    "build": "node build.mjs",
+    "build": "npm run build:chrome",
+    "build:chrome": "node build.mjs --target=chrome",
+    "build:firefox": "node build.mjs --target=firefox",
+    "build:all": "npm run build:chrome && npm run build:firefox",
+    "validate:firefox": "node validate-firefox.mjs",
+    "package": "npm run build:all && npm run validate:firefox && node release.mjs",
     "build:watch": "node build.mjs --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "npm run build && playwright test",
-    "clean": "node -e \"import('node:fs/promises').then(({rm}) => rm('dist', {recursive: true, force: true}))\""
+    "test:e2e": "npm run build:chrome && playwright test",
+    "clean": "node -e \"import('node:fs/promises').then(({rm}) => Promise.all(['dist', 'dist-firefox', 'artifacts'].map((dir) => rm(dir, {recursive: true, force: true}))))\""
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

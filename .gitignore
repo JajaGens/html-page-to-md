@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-firefox/
+artifacts/
 test-results/
 playwright-report/
 coverage/
@@ -28,3 +30,5 @@ pnpm-debug.log*
 # Local archives and Codex session plans
 *.zip
 .zcode/
+*.pem
+*.crx
