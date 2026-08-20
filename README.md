@@ -50,6 +50,7 @@ canonical: "https://example.com/articles/my-page"
 - Microsoft Edge на Chromium;
 - Brave;
 - другие Chromium-браузеры с поддержкой Manifest V3.
+- Firefox 128+ (отдельная сборка `dist-firefox/` с WebExtension `browser` API).
 
 Страницы `chrome://`, `edge://`, `about://`, страницы магазина расширений, встроенный PDF viewer и другие privileged pages могут быть недоступны для браузерного API `scripting`.
 
@@ -65,6 +66,7 @@ canonical: "https://example.com/articles/my-page"
 - словари находятся в `src/_locales/en/messages.json` и `src/_locales/ru/messages.json` и включаются в production-сборку.
 
 После смены языка Chrome перезагрузите popup или нажмите **Reload** у расширения.
+В настройках также можно отозвать optional-доступ к обычным сайтам, выданный для пакетного экспорта.
 
 ## Установка из исходников
 
@@ -86,6 +88,8 @@ npm run build
 
 После изменения исходников выполните `npm run build` и нажмите **Reload** у расширения.
 
+Для Firefox выполните `npm run build:firefox`, затем загрузите `dist-firefox/` через `about:debugging` → **This Firefox** → **Load Temporary Add-on**. Для подготовки обоих артефактов используйте `npm run build:all`.
+
 ## Использование
 
 1. Откройте страницу статьи, рецепта, документа или другой страницы с содержательным текстом.
@@ -101,20 +105,24 @@ npm run build
 
 В одном запуске можно выбрать не более 50 вкладок. Обработка идёт ограниченной очередью с двумя параллельными задачами; вкладки, которые ещё загружаются, ожидаются до 15 секунд. Состояние активной очереди сохраняется локально и может быть продолжено после перезапуска service worker. По умолчанию файлы сохраняются в `Downloads/batch`. Папка настраивается отдельно от обычного экспорта в настройках popup. После завершения popup показывает список успешных файлов и проблемных URL; если popup закрыт, service worker отправляет системное уведомление.
 
+Для отдельных файлов перед обработкой и перед `downloads.download()` сохраняется checkpoint. После перезапуска сначала проверяется исходный `downloadId`, затем точный Downloads-путь и время запуска; неоднозначное совпадение не повторяется молча и попадает в отчёт как проблема.
+
 Формат вывода выбирается в списке **Формат вывода** и сохраняется сразу при смене:
 
 - **Отдельные .md файлы** — каждая вкладка скачивается отдельным файлом (как раньше);
 - **Один объединённый .md** — все страницы склеиваются в один `combined-YYYY-MM-DD.md`: каждая сохраняет свой YAML frontmatter, страницы разделены горизонтальной линией `---`. Удобно, чтобы отправить нейросети один файл вместо десятка;
 - **ZIP-архив** — один `pages-YYYY-MM-DD.zip` с `.md` файлом на каждую вкладку (коллизии имён разрешаются суффиксами `-2`, `-3`…); при наличии проблемных вкладок в архив добавляется `_report.md` со списком ошибок.
 
-Суммарный размер объединённого файла или содержимого архива ограничен 32 МиБ; при превышении соответствующие вкладки помечаются ошибкой — используйте отдельные файлы или меньший набор вкладок. Контент агрегируется только в памяти service worker: после его перезапуска задача в режимах «объединённый .md» и «ZIP» автоматически начинается заново с первой вкладки (вкладки остаются открытыми, дубликатов скачиваний не возникает).
+Суммарный размер объединённого файла или содержимого архива ограничен 32 МиБ; при превышении агрегатная операция завершается отдельной ошибкой — используйте отдельные файлы или меньший набор вкладок. Контент агрегируется только в памяти service worker: если он перезапустился до сборки итогового артефакта, страницы безопасно обрабатываются заново с первой вкладки. Если aggregate-загрузка уже началась, существующий download item сначала проверяется, поэтому второй артефакт не создаётся.
+
+Если отдельные страницы обработались успешно, но сборка единого `.md` или ZIP завершилась ошибкой, это показывается отдельным сообщением итогового отчёта. Счётчики вкладок при этом остаются согласованными и не считают ошибку создания артефакта дополнительной вкладкой. Состояние уже начатой aggregate-загрузки проверяется через `chrome.downloads` после перезапуска service worker, чтобы не создавать второй артефакт.
 
 В контекстном меню доступны команды:
 
 - **Скачать страницу как Markdown**;
 - **Скачать выделение как Markdown**.
 
-Горячая клавиша назначается через кнопку **Настроить горячую клавишу** в popup или через `chrome://extensions/shortcuts`.
+Горячая клавиша назначается через кнопку **Настроить горячую клавишу** в popup или через страницу сочетаний клавиш браузера (`chrome://extensions/shortcuts` в Chromium, `about:addons` в Firefox).
 
 ## Имя файла и папка
 
@@ -153,14 +161,16 @@ npm run build
 4. Readability выбирает основной контент;
 5. структурные эвристики удаляют технический и навигационный шум;
 6. Turndown и GFM преобразуют очищенный HTML в Markdown;
-7. offscreen-документ формирует Blob URL, service worker запускает скачивание через `chrome.downloads`, затем offscreen освобождает URL.
+7. В Chromium offscreen-документ формирует Blob URL, service worker запускает скачивание через `chrome.downloads`, затем offscreen освобождает URL; в Firefox event background создаёт Blob URL непосредственно.
+
+`browserApi` выбирает promise-based `browser` в Firefox и `chrome` в Chromium. Firefox artifact не содержит offscreen-файлов или offscreen permission.
 
 Ключевые зависимости:
 
 - `@mozilla/readability` — extraction в стиле Reader View;
 - `turndown` — HTML → Markdown;
 - `turndown-plugin-gfm` — GitHub Flavored Markdown;
-- `fflate` — сборка ZIP-архива пакетного экспорта в offscreen-документе.
+- `fflate` — сборка ZIP-архива пакетного экспорта в Chromium offscreen-документе или Firefox event background.
 
 В проекте нет backend-сервера и сетевых запросов для обработки страниц.
 
@@ -171,22 +181,31 @@ npm ci
 npm run typecheck
 npm test
 npm run test:e2e
-npm run build
+npm run build:all
+npm run validate:firefox
+npm audit --audit-level=high
 npm audit --omit=dev --audit-level=high
+git diff --check
 ```
 
 Доступные команды:
 
 ```sh
-npm run build       # production-сборка в dist/
-npm run build:watch # пересборка при изменениях
-npm run typecheck   # проверка TypeScript
-npm test            # unit-тесты Vitest
-npm run test:e2e    # Playwright E2E + production build
-npm run clean       # удалить dist/
+npm run build          # Chromium production-сборка в dist/
+npm run build:firefox  # Firefox production-сборка в dist-firefox/
+npm run build:all      # оба production-артефакта
+npm run validate:firefox # статический Firefox gate
+npm run package        # оба артефакта и release ZIP в artifacts/
+npm run build:watch    # пересборка при изменениях
+npm run typecheck      # проверка TypeScript
+npm test               # unit-тесты Vitest
+npm run test:e2e       # Playwright E2E + Chromium production build
+npm run clean          # удалить dist/, dist-firefox/ и artifacts/
 ```
 
 Processor имеет ограничение размера production bundle. Сборка завершится ошибкой, если bundle превысит установленный budget.
+
+Runtime E2E-тест дополнительно загружает production-сборку как unpacked extension, открывает настоящий popup, проверяет service worker и `chrome.downloads`. Для поддержки MV3 extensions он запускает bundled Chromium в headed-режиме; остальные E2E-тесты остаются headless-safe.
 
 ## Разрешения и приватность
 
@@ -198,9 +217,11 @@ Processor имеет ограничение размера production bundle. С
 - optional host permissions `http://*/*`, `https://*/*` — доступ к выбранным вкладкам только для пакетного экспорта; API `chrome.permissions` проверяет и запрашивает их во время действия пользователя;
 - `contextMenus` — пункты контекстного меню;
 - `notifications` — сообщения быстрых действий;
-- `offscreen` — создание Blob URL в service worker download flow;
+- `offscreen` — создание Blob URL в Chromium service worker download flow (в Firefox это permission отсутствует);
 - `alarms` — восстановление незавершённой пакетной очереди после перезапуска service worker;
 - `clipboardWrite` — копирование Markdown.
+
+Перед публикацией проверьте, что в staging не попали `.pem`, `.crx`, `dist/`, `dist-firefox/` или `artifacts/`. GitHub Actions закреплены на полные commit SHA; `contents: write` выдан только release job.
 
 Содержимое страницы не отправляется на сервер. Настройки сохраняются локально через `chrome.storage.local`.
 
