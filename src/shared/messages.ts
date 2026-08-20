@@ -1,4 +1,4 @@
-import type { BatchReport } from './types';
+import type { BatchReport, BatchStatus } from './types';
 
 export interface OffscreenReadyMessage {
   type: 'offscreen-ready';
@@ -62,4 +62,13 @@ export interface BatchCompleteMessage {
   type: 'batch-complete';
   jobId: string;
   report: BatchReport;
+}
+
+export interface BatchStatusMessage {
+  type: 'batch-status';
+}
+
+export interface BatchStatusResponse {
+  ok: boolean;
+  active?: BatchStatus;
 }

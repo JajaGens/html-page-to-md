@@ -23,6 +23,7 @@ export const ERROR_MESSAGE_KEYS = {
   downloadCreation: 'downloadCreationError',
   downloadInterrupted: 'downloadInterrupted',
   downloadTimeout: 'downloadTimeout',
+  downloadRecoveryAmbiguous: 'downloadRecoveryAmbiguous',
   blobUrl: 'blobUrlError',
   generic: 'errorGeneric',
 } as const;
@@ -49,6 +50,9 @@ export function errorMessageKey(error: unknown): string {
   if (message.includes('DOWNLOAD_CREATION_ERROR')) return ERROR_MESSAGE_KEYS.downloadCreation;
   if (message.includes('DOWNLOAD_INTERRUPTED')) return ERROR_MESSAGE_KEYS.downloadInterrupted;
   if (message.includes('DOWNLOAD_TIMEOUT')) return ERROR_MESSAGE_KEYS.downloadTimeout;
+  if (message.includes('DOWNLOAD_RECOVERY_AMBIGUOUS')) {
+    return ERROR_MESSAGE_KEYS.downloadRecoveryAmbiguous;
+  }
   if (message.includes('BLOB_URL_ERROR')) return ERROR_MESSAGE_KEYS.blobUrl;
   return ERROR_MESSAGE_KEYS.generic;
 }

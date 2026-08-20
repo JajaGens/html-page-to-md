@@ -54,9 +54,24 @@ export interface BatchReport {
   items: BatchReportItem[];
   /** Single artifact (combined .md or .zip) when the batch aggregates output. */
   outputFile?: string;
+  /** Error while creating the single aggregate artifact, separate from page failures. */
+  outputError?: string;
+  outputErrorKey?: string;
 }
 
-export type BatchOutputPhase = 'processing' | 'complete';
+export type BatchOutputPhase = 'processing' | 'downloading' | 'complete';
+
+export type BatchItemPhase = 'processing' | 'downloading';
+
+export interface BatchItemCheckpoint {
+  index: number;
+  tabId: number;
+  /** Requested Downloads-relative path. Empty while processing the tab. */
+  filename: string;
+  startedAt: number;
+  phase: BatchItemPhase;
+  downloadId?: number;
+}
 
 export interface BatchJobState {
   jobId: string;
@@ -67,8 +82,20 @@ export interface BatchJobState {
   succeeded: number;
   failed: number;
   items: Array<BatchReportItem | null>;
+  /** One durable checkpoint per unfinished item; finalized items are null. */
+  checkpoints: Array<BatchItemCheckpoint | null>;
   settings: ExportSettings;
   /** Persisted so service-worker restarts do not lose an aggregate artifact. */
   outputPhase?: BatchOutputPhase;
   outputFile?: string;
+  outputStartedAt?: number;
+  outputDownloadId?: number;
+}
+
+export interface BatchStatus {
+  jobId: string;
+  total: number;
+  completed: number;
+  succeeded: number;
+  failed: number;
 }

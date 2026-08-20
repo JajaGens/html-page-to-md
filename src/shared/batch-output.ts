@@ -71,13 +71,24 @@ function uniquifyName(name: string, taken: Set<string>): string {
   return candidate;
 }
 
+/** Keep page data as plain text when the report is opened by a Markdown viewer. */
+function escapeReportValue(value: string): string {
+  return value
+    .replace(/[\u0000-\u001f\u007f]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .replace(/[\\`*_\[\]{}()#+!|<>~-]/gu, '\\$&')
+    .trim();
+}
+
 function buildReportFile(failedItems: BatchReportItem[]): string {
   const lines = failedItems.map((item) => {
     const label = item.title || item.url || `Tab ${item.tabId}`;
     // `errorKey` is for popup localization; the Markdown report must remain
     // readable when opened outside the extension.
     const reason = item.error || item.errorKey || 'unknown error';
-    return `- ${label}${item.url ? ` (${item.url})` : ''} — ${reason}`;
+    const safeLabel = escapeReportValue(label);
+    const safeUrl = item.url ? ` (${escapeReportValue(item.url)})` : '';
+    return `- ${safeLabel}${safeUrl} — ${escapeReportValue(reason)}`;
   });
   return `# Batch export report\n\n${lines.join('\n')}\n`;
 }
@@ -87,14 +98,15 @@ export function buildZipEntries(
   entries: BatchOutputEntry[],
   failedItems: BatchReportItem[],
 ): ZipEntry[] {
-  const taken = new Set<string>();
+  // Keep the report's canonical name when it is present. A page can legally
+  // be named `_report.md`, so reserve the name before uniquifying page files.
+  const taken = new Set<string>(failedItems.length ? ['_report.md'] : []);
   const files: ZipEntry[] = entries.map((entry) => {
     const name = uniquifyName(entry.name, taken);
     taken.add(name);
     return { name, content: entry.content };
   });
   if (failedItems.length) {
-    taken.add('_report.md');
     files.push({ name: '_report.md', content: buildReportFile(failedItems) });
   }
   return files;

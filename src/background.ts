@@ -22,6 +22,18 @@ import {
   waitForTabReady,
 } from './shared/tab-processing';
 import {
+  getDownloadItem,
+  relativeDownloadFilename,
+  waitForDownloadCompletion,
+} from './shared/download';
+import { browserApi } from './shared/browser-api';
+import { downloadThroughFirefox } from './shared/firefox-download';
+import { downloadThroughOffscreen } from './shared/chromium-offscreen';
+import type {
+  DownloadCreatedHandler,
+  GeneratedDownloadPayload,
+} from './shared/output-download';
+import {
   BatchContentStore,
   addBatchContent,
   batchOutputPath,
@@ -30,6 +42,9 @@ import {
   createBatchContentStore,
   storeEntries,
 } from './shared/batch-output';
+import {
+  selectDownloadCandidate,
+} from './shared/batch-recovery';
 import { errorMessageKey } from './shared/errors';
 import {
   LANGUAGE_PREFERENCE_KEY,
@@ -42,20 +57,15 @@ import {
 import type {
   BatchCompleteMessage,
   BatchProgressMessage,
-  BatchStartMessage,
   BatchStartResponse,
-  OffscreenCreateBlobMessage,
-  OffscreenCreateBlobResponse,
-  OffscreenCreateZipBlobMessage,
-  OffscreenReadyMessage,
-  OffscreenReadyResponse,
-  OffscreenRevokeBlobMessage,
-  OffscreenZipFile,
+  BatchStatusResponse,
 } from './shared/messages';
 import type {
+  BatchItemCheckpoint,
   BatchReport,
   BatchReportItem,
   BatchJobState,
+  BatchStatus,
   ExportSettings,
   ProcessedPage,
 } from './shared/types';
@@ -63,23 +73,21 @@ import type {
 const PAGE_MENU_ID = 'download-page-markdown';
 const SELECTION_MENU_ID = 'download-selection-markdown';
 const COMMAND_ID = 'download-page-markdown';
-const OFFSCREEN_URL = 'offscreen.html';
 const NOTIFICATION_ICON = 'icons/icon128.png';
-const OFFSCREEN_READY_ATTEMPTS = 24;
-const OFFSCREEN_READY_DELAY_MS = 25;
 let contextMenusPromise: Promise<void> | null = null;
 let quickDownloadQueue: Promise<void> = Promise.resolve();
 let offscreenDownloadQueue: Promise<void> = Promise.resolve();
 let activeBatchJob: Promise<void> | null = null;
 let batchStartInFlight = false;
 let batchResumeInFlight = false;
+let batchStateWriteQueue: Promise<void> = Promise.resolve();
 
 function displayError(error: unknown): string {
   return t(errorMessageKey(error));
 }
 
 function notify(title: string, message: string): void {
-  void chrome.notifications.create({
+  void browserApi.notifications.create({
     type: 'basic',
     iconUrl: NOTIFICATION_ICON,
     title,
@@ -87,140 +95,16 @@ function notify(title: string, message: string): void {
   });
 }
 
-async function ensureOffscreenDocument(): Promise<void> {
-  if (!(await chrome.offscreen.hasDocument())) {
-    await chrome.offscreen.createDocument({
-      url: OFFSCREEN_URL,
-      reasons: [chrome.offscreen.Reason.BLOBS],
-      justification: 'Create a Blob URL for downloading generated Markdown.',
-    });
-  }
-
-  for (let attempt = 0; attempt < OFFSCREEN_READY_ATTEMPTS; attempt += 1) {
-    try {
-      const response = await chrome.runtime.sendMessage<
-        OffscreenReadyMessage,
-        OffscreenReadyResponse
-      >({ type: 'offscreen-ready' });
-      if (response?.ok) return;
-    } catch {
-      // The offscreen page may exist while its script is still loading.
-    }
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, OFFSCREEN_READY_DELAY_MS);
-    });
-  }
-
-  throw new Error('OFFSCREEN_NOT_READY');
-}
-
-/**
- * Keep the offscreen Blob URL alive until Chrome has consumed the download.
- * Resolving downloads.download only means that the download item was created;
- * large ZIP files may still be reading the extension Blob afterwards.
- */
-async function waitForDownloadCompletion(downloadId: number): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const timeoutId = setTimeout(() => {
-      finish(new Error('DOWNLOAD_TIMEOUT'));
-    }, 120_000);
-
-    const cleanup = (): void => {
-      clearTimeout(timeoutId);
-      chrome.downloads.onChanged.removeListener(onChanged);
-    };
-
-    const finish = (error?: Error): void => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (error) reject(error);
-      else resolve();
-    };
-
-    const onChanged = (delta: chrome.downloads.DownloadDelta): void => {
-      if (delta.id !== downloadId) return;
-      if (delta.state?.current === 'complete') finish();
-      else if (delta.state?.current === 'interrupted') {
-        finish(new Error('DOWNLOAD_INTERRUPTED'));
-      }
-    };
-
-    chrome.downloads.onChanged.addListener(onChanged);
-    void chrome.downloads.search({ id: downloadId }).then((items) => {
-      const state = items[0]?.state;
-      if (state === 'complete') finish();
-      else if (state === 'interrupted') finish(new Error('DOWNLOAD_INTERRUPTED'));
-    }).catch(() => {
-      // The change listener remains the source of truth if search is delayed.
-    });
-  });
-}
-
-type OffscreenDownloadPayload =
-  | { kind: 'page'; content: string }
-  | { kind: 'combined'; content: string }
-  | { kind: 'zip'; files: OffscreenZipFile[] };
-
-async function downloadThroughOffscreen(
-  payload: OffscreenDownloadPayload,
+/** Serialize generated downloads across quick actions and batch workers. */
+function enqueueGeneratedDownload(
+  payload: GeneratedDownloadPayload,
   filename: string,
-): Promise<number> {
-  await ensureOffscreenDocument();
-  let blobUrl = '';
-  try {
-    const response = payload.kind === 'zip'
-      ? await chrome.runtime.sendMessage<
-          OffscreenCreateZipBlobMessage,
-          OffscreenCreateBlobResponse
-        >({
-          type: 'create-zip-blob',
-          files: payload.files,
-        })
-      : await chrome.runtime.sendMessage<
-          OffscreenCreateBlobMessage,
-          OffscreenCreateBlobResponse
-        >({
-          type: 'create-markdown-blob',
-          content: payload.content,
-          kind: payload.kind,
-        });
-    if (!response?.ok) {
-      throw new Error('DOWNLOAD_CREATION_ERROR');
-    }
-    if (!response.blobUrl) {
-      throw new Error('BLOB_URL_ERROR');
-    }
-    blobUrl = response.blobUrl;
-    const downloadId = await chrome.downloads.download({
-      url: blobUrl,
-      filename,
-      saveAs: false,
-      conflictAction: 'uniquify',
-    });
-    await waitForDownloadCompletion(downloadId);
-    return downloadId;
-  } finally {
-    if (blobUrl) {
-      await chrome.runtime.sendMessage<OffscreenRevokeBlobMessage>({
-        type: 'revoke-markdown-blob',
-        blobUrl,
-      }).catch(() => undefined);
-    }
-    if (await chrome.offscreen.hasDocument()) {
-      await chrome.offscreen.closeDocument();
-    }
-  }
-}
-
-/** Serialize offscreen document ownership across quick actions and batch workers. */
-function enqueueOffscreenDownload(
-  payload: OffscreenDownloadPayload,
-  filename: string,
+  onDownloadCreated?: DownloadCreatedHandler,
 ): Promise<number> {
   const task = offscreenDownloadQueue.then(() =>
-    downloadThroughOffscreen(payload, filename),
+    __BUILD_TARGET__ === 'firefox'
+      ? downloadThroughFirefox(payload, filename, onDownloadCreated)
+      : downloadThroughOffscreen(payload, filename, onDownloadCreated),
   );
   offscreenDownloadQueue = task.then(
     () => undefined,
@@ -241,7 +125,7 @@ async function processAndDownload(
   const result = await processTab(tab.id, mode, frameId);
   const settings = await loadExportSettings();
   const filename = outputPath(result.metadata, settings);
-  await enqueueOffscreenDownload({ kind: 'page', content: buildMarkdownFile(result) }, filename);
+  await enqueueGeneratedDownload({ kind: 'page', content: buildMarkdownFile(result) }, filename);
   return { result, filename };
 }
 
@@ -280,11 +164,11 @@ function newBatchJobId(): string {
 }
 
 function sendBatchProgress(message: BatchProgressMessage): void {
-  void chrome.runtime.sendMessage(message).catch(() => undefined);
+  void browserApi.runtime.sendMessage(message).catch(() => undefined);
 }
 
 function sendBatchComplete(message: BatchCompleteMessage): void {
-  void chrome.runtime.sendMessage(message).catch(() => undefined);
+  void browserApi.runtime.sendMessage(message).catch(() => undefined);
 }
 
 function batchItemTitle(tab: chrome.tabs.Tab | undefined, url: string): string {
@@ -293,7 +177,7 @@ function batchItemTitle(tab: chrome.tabs.Tab | undefined, url: string): string {
 
 async function loadActiveBatchJob(): Promise<BatchJobState | null> {
   try {
-    const stored = await chrome.storage.local.get(ACTIVE_BATCH_JOB_KEY);
+    const stored = await browserApi.storage.local.get(ACTIVE_BATCH_JOB_KEY);
     return normalizeBatchJobState(stored[ACTIVE_BATCH_JOB_KEY]);
   } catch {
     return null;
@@ -301,19 +185,36 @@ async function loadActiveBatchJob(): Promise<BatchJobState | null> {
 }
 
 async function saveActiveBatchJob(state: BatchJobState): Promise<void> {
-  await chrome.storage.local.set({ [ACTIVE_BATCH_JOB_KEY]: state });
+  // Storage writes are serialized and use snapshots. Without this, two
+  // concurrent workers can complete in reverse order and restore stale
+  // checkpoints or counters after a service-worker restart.
+  const snapshot: BatchJobState = {
+    ...state,
+    tabIds: [...state.tabIds],
+    items: [...state.items],
+    checkpoints: state.checkpoints.map((checkpoint) =>
+      checkpoint ? { ...checkpoint } : null,
+    ),
+    settings: { ...state.settings },
+  };
+  const operation = batchStateWriteQueue.then(() =>
+    browserApi.storage.local.set({ [ACTIVE_BATCH_JOB_KEY]: snapshot }),
+  );
+  batchStateWriteQueue = operation.then(() => undefined, () => undefined);
+  await operation;
 }
 
 async function clearActiveBatchJob(): Promise<void> {
   try {
-    await chrome.storage.local.remove(ACTIVE_BATCH_JOB_KEY);
+    await batchStateWriteQueue.catch(() => undefined);
+    await browserApi.storage.local.remove(ACTIVE_BATCH_JOB_KEY);
   } catch {
     // The alarm recovery path will clean up a completed state later.
   }
 }
 
 async function ensureBatchAlarm(): Promise<void> {
-  await chrome.alarms.create(BATCH_ALARM_NAME, {
+  await browserApi.alarms.create(BATCH_ALARM_NAME, {
     delayInMinutes: 1,
     periodInMinutes: 1,
   });
@@ -321,20 +222,56 @@ async function ensureBatchAlarm(): Promise<void> {
 
 async function clearBatchAlarm(): Promise<void> {
   try {
-    await chrome.alarms.clear(BATCH_ALARM_NAME);
+    await browserApi.alarms.clear(BATCH_ALARM_NAME);
   } catch {
     // There is no user-visible action to take if cleanup races worker shutdown.
   }
 }
 
+function syncBatchCounters(state: BatchJobState): void {
+  state.completed = state.items.filter((item) => item !== null).length;
+  state.succeeded = state.items.filter((item) => item?.ok).length;
+  state.failed = state.completed - state.succeeded;
+  const pendingIndex = state.items.findIndex((item) => item === null);
+  state.nextIndex = pendingIndex === -1 ? state.tabIds.length : pendingIndex;
+}
+
+function checkpointFor(
+  state: BatchJobState,
+  index: number,
+): BatchItemCheckpoint | null {
+  return state.checkpoints[index] ?? null;
+}
+
+async function actualDownloadFilename(
+  downloadId: number,
+  requested: string,
+): Promise<string> {
+  const item = await getDownloadItem(downloadId).catch(() => undefined);
+  return relativeDownloadFilename(item?.filename, requested);
+}
+
 async function processBatchItem(
+  state: BatchJobState,
   tabId: number,
   settings: ExportSettings,
   index: number,
   store: BatchContentStore | null,
 ): Promise<BatchReportItem> {
   let tab: chrome.tabs.Tab | undefined;
+  let checkpoint: BatchItemCheckpoint | null = null;
   try {
+    if (!store) {
+      checkpoint = {
+        index,
+        tabId,
+        filename: '',
+        startedAt: Date.now(),
+        phase: 'processing',
+      };
+      state.checkpoints[index] = checkpoint;
+      await saveActiveBatchJob(state);
+    }
     tab = await waitForTabReady(tabId);
     const tabUrl = tab.url ?? '';
     if (!isSupportedPage(tabUrl)) throw new Error('UNSUPPORTED_PAGE');
@@ -366,13 +303,36 @@ async function processBatchItem(
       ...settings,
       subfolder: settings.batchSubfolder,
     });
-    await enqueueOffscreenDownload({ kind: 'page', content }, filename);
+    if (!checkpoint) throw new Error('BATCH_CHECKPOINT_ERROR');
+    checkpoint = {
+      ...checkpoint,
+      filename,
+      phase: 'downloading',
+    };
+    state.checkpoints[index] = checkpoint;
+    await saveActiveBatchJob(state);
+
+    let downloadId = -1;
+    downloadId = await enqueueGeneratedDownload(
+      { kind: 'page', content },
+      filename,
+      async (createdDownloadId) => {
+        downloadId = createdDownloadId;
+        const current = checkpointFor(state, index);
+        if (!current) throw new Error('BATCH_CHECKPOINT_ERROR');
+        state.checkpoints[index] = {
+          ...current,
+          downloadId: createdDownloadId,
+        };
+        await saveActiveBatchJob(state);
+      },
+    );
     return {
       tabId,
       title: batchItemTitle(tab, result.metadata.url || tabUrl),
       url: result.metadata.url || tabUrl,
       ok: true,
-      filename,
+      filename: await actualDownloadFilename(downloadId, filename),
     };
   } catch (error) {
     const url = tab?.url ?? '';
@@ -391,69 +351,83 @@ async function assembleBatchOutput(
   settings: ExportSettings,
   store: BatchContentStore,
   items: Array<BatchReportItem | null>,
-): Promise<string> {
+  onDownloadCreated?: DownloadCreatedHandler,
+): Promise<{ filename: string; downloadId: number }> {
   const entries = storeEntries(store);
   if (settings.batchOutput === 'combined') {
     const filename = batchOutputPath(settings, 'combined');
-    await enqueueOffscreenDownload(
+    const downloadId = await enqueueGeneratedDownload(
       { kind: 'combined', content: buildCombinedMarkdown(entries) },
       filename,
+      onDownloadCreated,
     );
-    return filename;
+    return { filename, downloadId };
   }
 
   const failedItems = items.filter(
     (item): item is BatchReportItem => item !== null && !item.ok,
   );
   const filename = batchOutputPath(settings, 'zip');
-  await enqueueOffscreenDownload(
-    { kind: 'zip', files: buildZipEntries(entries, failedItems) },
-    filename,
+  const zipFiles = buildZipEntries(entries, failedItems);
+  const successfulItems = items.filter(
+    (item): item is BatchReportItem => item !== null && item.ok,
   );
-  return filename;
+  successfulItems.forEach((item, index) => {
+    const archiveEntry = zipFiles[index];
+    if (archiveEntry) item.filename = archiveEntry.name;
+  });
+  const downloadId = await enqueueGeneratedDownload(
+    { kind: 'zip', files: zipFiles },
+    filename,
+    onDownloadCreated,
+  );
+  return { filename, downloadId };
 }
 
 async function runBatchExport(state: BatchJobState): Promise<void> {
   const tabIds = state.tabIds;
   const settings = state.settings;
   const items = state.items;
-  let nextIndex = state.nextIndex;
-  let completed = state.completed;
-  let succeeded = state.succeeded;
-  let failed = state.failed;
   // Aggregated output content lives only in worker memory: storage.local has a
   // ~10 MB quota while fifty pages can reach ~200 MB, so combined/zip jobs are
   // restarted from the first tab after a service worker restart.
   const store = settings.batchOutput === 'separate' ? null : createBatchContentStore();
+  let claimCursor = 0;
 
   const reportProgress = (item: BatchReportItem): void => {
-    completed += 1;
-    if (item.ok) succeeded += 1;
-    else failed += 1;
+    syncBatchCounters(state);
     sendBatchProgress({
       type: 'batch-progress',
       jobId: state.jobId,
-      completed,
+      completed: state.completed,
       total: tabIds.length,
-      succeeded,
-      failed,
+      succeeded: state.succeeded,
+      failed: state.failed,
       currentUrl: item.url || undefined,
     });
   };
 
   const worker = async (): Promise<void> => {
     while (true) {
-      const index = nextIndex;
-      nextIndex += 1;
+      let index = claimCursor;
+      while (index < tabIds.length && (items[index] || state.checkpoints[index])) {
+        index += 1;
+      }
+      claimCursor = index + 1;
       if (index >= tabIds.length) return;
 
-      const item = await processBatchItem(tabIds[index] as number, settings, index, store);
+      const item = await processBatchItem(
+        state,
+        tabIds[index] as number,
+        settings,
+        index,
+        store,
+      );
       items[index] = item;
+      // The finalized item is now the source of truth. Clearing the checkpoint
+      // in the same snapshot makes a restart after this point idempotent.
+      state.checkpoints[index] = null;
       reportProgress(item);
-      state.nextIndex = nextIndex;
-      state.completed = completed;
-      state.succeeded = succeeded;
-      state.failed = failed;
       await saveActiveBatchJob(state);
     }
   };
@@ -465,9 +439,12 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
     ),
   );
 
+  syncBatchCounters(state);
   const reportItems = items.filter((item): item is BatchReportItem => Boolean(item));
   let outputFile: string | undefined;
-  if (store && succeeded > 0) {
+  let outputError: string | undefined;
+  let outputErrorKey: string | undefined;
+  if (store && state.succeeded > 0) {
     try {
       state.outputPhase = 'processing';
       state.outputFile = batchOutputPath(
@@ -477,23 +454,34 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
       // A restart after all tabs finish must resume the aggregate phase, not
       // discard the active job because nextIndex already reached the end.
       await saveActiveBatchJob(state).catch(() => undefined);
-      outputFile = await assembleBatchOutput(settings, store, items);
+      state.outputPhase = 'downloading';
+      state.outputStartedAt = Date.now();
+      state.outputDownloadId = undefined;
+      await saveActiveBatchJob(state).catch(() => undefined);
+      const aggregate = await assembleBatchOutput(
+        settings,
+        store,
+        items,
+        async (downloadId) => {
+          // Persist the id before waiting for completion. If the service
+          // worker is restarted during the download, recovery can inspect the
+          // existing item instead of starting a second download.
+          state.outputDownloadId = downloadId;
+          await saveActiveBatchJob(state).catch(() => undefined);
+        },
+      );
+      outputFile = await actualDownloadFilename(
+        aggregate.downloadId,
+        aggregate.filename,
+      );
       state.outputPhase = 'complete';
       state.outputFile = outputFile;
       await saveActiveBatchJob(state).catch(() => undefined);
     } catch (error) {
-      // Surface the failed artifact as a report row instead of losing the
-      // per-page results that were already collected. Prepend so a full
-      // 50-tab report cannot truncate the row away.
-      reportItems.unshift({
-        tabId: 0,
-        title: t('batchOutputItemTitle'),
-        url: '',
-        ok: false,
-        error: displayError(error),
-        errorKey: errorMessageKey(error),
-      });
-      failed += 1;
+      // Artifact failure is separate from page failure. Keeping it outside
+      // `items` preserves the invariant total === succeeded + failed.
+      outputError = displayError(error);
+      outputErrorKey = errorMessageKey(error);
     }
   }
 
@@ -501,14 +489,16 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
     jobId: state.jobId,
     createdAt: state.createdAt,
     total: tabIds.length,
-    succeeded,
-    failed,
+    succeeded: state.succeeded,
+    failed: state.failed,
     items: reportItems,
     ...(outputFile ? { outputFile } : {}),
+    ...(outputError ? { outputError } : {}),
+    ...(outputErrorKey ? { outputErrorKey } : {}),
   };
 
   try {
-    await chrome.storage.local.set({ [LAST_BATCH_REPORT_KEY]: report });
+    await browserApi.storage.local.set({ [LAST_BATCH_REPORT_KEY]: report });
   } catch {
     // The report is still sent to an open popup and the notification below.
   }
@@ -522,7 +512,12 @@ async function runBatchExport(state: BatchJobState): Promise<void> {
       formatNumber(report.succeeded),
       formatNumber(report.failed),
       formatNumber(report.total),
-    ])}${report.outputFile ? `\n${t('fileLabel', [report.outputFile])}` : ''}`,
+    ])}${report.outputFile ? `\n${t('fileLabel', [report.outputFile])}` : ''}`
+      + (report.outputError
+        ? `\n${t('batchOutputError', [
+          report.outputErrorKey ? t(report.outputErrorKey) : report.outputError,
+        ])}`
+        : ''),
   );
 }
 
@@ -540,6 +535,231 @@ function launchBatchJob(state: BatchJobState): void {
     .finally(() => {
       activeBatchJob = null;
     });
+}
+
+function normalizeDownloadPath(value: string): string {
+  return value.replaceAll('\\', '/');
+}
+
+type AggregateDownloadLookup =
+  | { status: 'none' }
+  | { status: 'unavailable' }
+  | { status: 'ambiguous' }
+  | { status: 'found'; item: chrome.downloads.DownloadItem };
+
+async function findAggregateDownload(
+  state: BatchJobState,
+): Promise<AggregateDownloadLookup> {
+  try {
+    if (state.outputDownloadId !== undefined) {
+      const byId = await browserApi.downloads.search({ id: state.outputDownloadId });
+      if (byId[0]) return { status: 'found', item: byId[0] };
+    }
+    if (!state.outputFile) return { status: 'none' };
+    const expected = normalizeDownloadPath(state.outputFile);
+    let byFilename = await browserApi.downloads.search({ filename: state.outputFile });
+    const checkpoint: BatchItemCheckpoint = {
+      index: -1,
+      tabId: -1,
+      filename: expected,
+      startedAt: state.outputStartedAt ?? state.createdAt,
+      phase: 'downloading',
+    };
+    let selection = selectDownloadCandidate(byFilename, checkpoint);
+    if (selection.status === 'none' && !byFilename.length) {
+      const slash = expected.lastIndexOf('/');
+      const name = slash >= 0 ? expected.slice(slash + 1) : expected;
+      const extension = name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.')) : '';
+      const base = extension ? name.slice(0, -extension.length) : name;
+      byFilename = await browserApi.downloads.search({ filename: base });
+      selection = selectDownloadCandidate(byFilename, checkpoint);
+    }
+    return selection;
+  } catch {
+    return { status: 'unavailable' };
+  }
+}
+
+type SeparateDownloadLookup =
+  | { status: 'none' }
+  | { status: 'unavailable' }
+  | { status: 'ambiguous' }
+  | { status: 'found'; item: chrome.downloads.DownloadItem };
+
+function downloadStartedAt(item: chrome.downloads.DownloadItem): number | null {
+  if (typeof item.startTime !== 'string') return null;
+  const timestamp = Date.parse(item.startTime);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+async function findSeparateDownload(
+  checkpoint: BatchItemCheckpoint,
+): Promise<SeparateDownloadLookup> {
+  try {
+    if (checkpoint.downloadId !== undefined) {
+      const byId = await browserApi.downloads.search({ id: checkpoint.downloadId });
+      if (byId[0]) return { status: 'found', item: byId[0] };
+    }
+    if (!checkpoint.filename) return { status: 'none' };
+
+    let candidates = await browserApi.downloads.search({ filename: checkpoint.filename });
+    let selection = selectDownloadCandidate(candidates, checkpoint);
+    if (selection.status === 'found' || selection.status === 'ambiguous') {
+      return selection;
+    }
+    if (!candidates.length) {
+      const slash = checkpoint.filename.lastIndexOf('/');
+      const name = slash >= 0
+        ? checkpoint.filename.slice(slash + 1)
+        : checkpoint.filename;
+      const extension = name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.')) : '';
+      const base = extension ? name.slice(0, -extension.length) : name;
+      candidates = await browserApi.downloads.search({ filename: base });
+    }
+    selection = selectDownloadCandidate(candidates, checkpoint);
+    return selection;
+  } catch {
+    // A failed history lookup is inconclusive. Keep the checkpoint for the
+    // next alarm instead of risking a duplicate download.
+    return { status: 'unavailable' };
+  }
+}
+
+async function tabForRecoveredItem(
+  checkpoint: BatchItemCheckpoint,
+): Promise<chrome.tabs.Tab | undefined> {
+  try {
+    return await browserApi.tabs.get(checkpoint.tabId);
+  } catch {
+    return undefined;
+  }
+}
+
+async function finalizeRecoveredItem(
+  state: BatchJobState,
+  checkpoint: BatchItemCheckpoint,
+  download: chrome.downloads.DownloadItem | undefined,
+  errorCode?: string,
+): Promise<void> {
+  const tab = await tabForRecoveredItem(checkpoint);
+  const url = tab?.url ?? '';
+  const item: BatchReportItem = errorCode
+    ? {
+        tabId: checkpoint.tabId,
+        title: batchItemTitle(tab, url),
+        url,
+        ok: false,
+        error: displayError(new Error(errorCode)),
+        errorKey: errorMessageKey(new Error(errorCode)),
+      }
+    : {
+        tabId: checkpoint.tabId,
+        title: batchItemTitle(tab, url),
+        url,
+        ok: true,
+        filename: relativeDownloadFilename(download?.filename, checkpoint.filename),
+      };
+
+  state.items[checkpoint.index] = item;
+  state.checkpoints[checkpoint.index] = null;
+  syncBatchCounters(state);
+  await saveActiveBatchJob(state);
+  sendBatchProgress({
+    type: 'batch-progress',
+    jobId: state.jobId,
+    completed: state.completed,
+    total: state.tabIds.length,
+    succeeded: state.succeeded,
+    failed: state.failed,
+    currentUrl: url || undefined,
+  });
+}
+
+/** Recover separate-file checkpoints before new workers claim pending tabs. */
+async function recoverSeparateBatchCheckpoints(state: BatchJobState): Promise<boolean> {
+  for (const checkpoint of state.checkpoints) {
+    if (!checkpoint) continue;
+    if (checkpoint.phase === 'processing') {
+      // No download could have been started before this phase was persisted.
+      state.checkpoints[checkpoint.index] = null;
+      await saveActiveBatchJob(state);
+      continue;
+    }
+
+    const lookup = await findSeparateDownload(checkpoint);
+    if (lookup.status === 'unavailable') return false;
+    if (lookup.status === 'ambiguous') {
+      await finalizeRecoveredItem(state, checkpoint, undefined, 'DOWNLOAD_RECOVERY_AMBIGUOUS');
+      continue;
+    }
+    if (lookup.status === 'none') {
+      // The checkpoint was written before downloads.download(). No matching
+      // item means it is safe to retry, but clear it durably first.
+      state.checkpoints[checkpoint.index] = null;
+      await saveActiveBatchJob(state);
+      continue;
+    }
+
+    let download = lookup.item;
+    if (download.state === 'in_progress') {
+      try {
+        await waitForDownloadCompletion(download.id);
+        download = await getDownloadItem(download.id) ?? download;
+      } catch (error) {
+        if (error instanceof Error && error.message === 'DOWNLOAD_TIMEOUT') return false;
+        await finalizeRecoveredItem(
+          state,
+          checkpoint,
+          undefined,
+          error instanceof Error ? error.message : 'DOWNLOAD_INTERRUPTED',
+        );
+        continue;
+      }
+    }
+    if (download.state === 'complete') {
+      await finalizeRecoveredItem(state, checkpoint, download);
+    } else {
+      await finalizeRecoveredItem(state, checkpoint, undefined, 'DOWNLOAD_INTERRUPTED');
+    }
+  }
+  return true;
+}
+
+type AggregateRecoveryResult = 'complete' | 'pending' | 'retry';
+
+async function recoverAggregateDownload(state: BatchJobState): Promise<AggregateRecoveryResult> {
+  const lookup = await findAggregateDownload(state);
+  if (lookup.status === 'ambiguous' || lookup.status === 'unavailable') return 'pending';
+  if (lookup.status === 'none') return 'retry';
+  const download = lookup.item;
+  if (typeof download.id !== 'number') return 'retry';
+  if (download.state === 'complete') {
+    state.outputPhase = 'complete';
+    state.outputDownloadId = download.id;
+    await saveActiveBatchJob(state).catch(() => undefined);
+    await clearActiveBatchJob();
+    await clearBatchAlarm();
+    return 'complete';
+  }
+  if (download.state === 'in_progress') {
+    try {
+      await waitForDownloadCompletion(download.id);
+      state.outputPhase = 'complete';
+      state.outputDownloadId = download.id;
+      await saveActiveBatchJob(state).catch(() => undefined);
+      await clearActiveBatchJob();
+      await clearBatchAlarm();
+      return 'complete';
+    } catch (error) {
+      // A timeout is inconclusive: leave the durable phase in place and let
+      // the next alarm inspect the same download instead of duplicating it.
+      if (error instanceof Error && error.message === 'DOWNLOAD_TIMEOUT') {
+        return 'pending';
+      }
+      return 'retry';
+    }
+  }
+  return 'retry';
 }
 
 async function resumeActiveBatchExport(): Promise<void> {
@@ -560,12 +780,20 @@ async function resumeActiveBatchExport(): Promise<void> {
       await clearBatchAlarm();
       return;
     }
-    if (!isAggregateOutput && state.nextIndex >= state.tabIds.length) {
-      await clearActiveBatchJob();
-      await clearBatchAlarm();
-      return;
+    if (!isAggregateOutput) {
+      if (!await recoverSeparateBatchCheckpoints(state)) return;
+      syncBatchCounters(state);
+      if (state.nextIndex >= state.tabIds.length) {
+        await clearActiveBatchJob();
+        await clearBatchAlarm();
+        return;
+      }
     }
-    if (isAggregateOutput && (state.nextIndex > 0 || state.outputPhase === 'processing')) {
+    if (isAggregateOutput && state.outputPhase === 'downloading') {
+      const recovery = await recoverAggregateDownload(state);
+      if (recovery !== 'retry') return;
+    }
+    if (isAggregateOutput) {
       // Aggregated content cannot survive a service worker restart, so a
       // combined/zip job is rebuilt from the first tab. Tabs stay open and no
       // per-page downloads exist in these modes, so nothing is duplicated.
@@ -574,8 +802,11 @@ async function resumeActiveBatchExport(): Promise<void> {
       state.succeeded = 0;
       state.failed = 0;
       state.items = new Array(state.tabIds.length).fill(null);
+      state.checkpoints = new Array(state.tabIds.length).fill(null);
       state.outputPhase = undefined;
       state.outputFile = undefined;
+      state.outputStartedAt = undefined;
+      state.outputDownloadId = undefined;
       await saveActiveBatchJob(state);
     }
     activeBatchJob = runBatchExport(state)
@@ -604,7 +835,7 @@ async function startBatchExport(tabIds: number[]): Promise<BatchStartResponse> {
 
   try {
     try {
-      const hasPermission = await chrome.permissions.contains({
+      const hasPermission = await browserApi.permissions.contains({
         origins: [...BATCH_HOST_ORIGINS],
       });
       if (!hasPermission) {
@@ -615,7 +846,15 @@ async function startBatchExport(tabIds: number[]): Promise<BatchStartResponse> {
     }
 
     const storedJob = await loadActiveBatchJob();
-    if (storedJob && storedJob.nextIndex < storedJob.tabIds.length) {
+    const storedJobHasWork = storedJob && (
+      storedJob.nextIndex < storedJob.tabIds.length
+      || storedJob.checkpoints.some(Boolean)
+      || (
+        storedJob.settings.batchOutput !== 'separate'
+        && storedJob.outputPhase !== 'complete'
+      )
+    );
+    if (storedJobHasWork) {
       void resumeActiveBatchExport();
       return { ok: false, error: t('batchAlreadyRunning') };
     }
@@ -631,6 +870,7 @@ async function startBatchExport(tabIds: number[]): Promise<BatchStartResponse> {
       succeeded: 0,
       failed: 0,
       items: new Array(normalizedTabIds.length).fill(null),
+      checkpoints: new Array(normalizedTabIds.length).fill(null),
       settings,
     };
     await saveActiveBatchJob(state);
@@ -647,16 +887,14 @@ async function createContextMenus(): Promise<void> {
 
   contextMenusPromise = (async () => {
   await initializeI18n();
-  await chrome.action.setTitle({ title: t('actionDownloadTitle') });
-  await new Promise<void>((resolve) => {
-    chrome.contextMenus.removeAll(() => resolve());
-  });
-  chrome.contextMenus.create({
+  await browserApi.action.setTitle({ title: t('actionDownloadTitle') });
+  await browserApi.contextMenus.removeAll();
+  browserApi.contextMenus.create({
     id: PAGE_MENU_ID,
     title: t('contextMenuDownloadPage'),
     contexts: ['page'],
   });
-  chrome.contextMenus.create({
+  browserApi.contextMenus.create({
     id: SELECTION_MENU_ID,
     title: t('contextMenuDownloadSelection'),
     contexts: ['selection'],
@@ -670,17 +908,20 @@ async function createContextMenus(): Promise<void> {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+browserApi.runtime.onInstalled.addListener(() => {
   void createContextMenus();
 });
-chrome.runtime.onStartup.addListener(() => {
+browserApi.runtime.onStartup.addListener(() => {
   void createContextMenus();
   void resumeActiveBatchExport();
+});
+browserApi.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === BATCH_ALARM_NAME) void resumeActiveBatchExport();
 });
 void createContextMenus();
 void resumeActiveBatchExport();
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
+browserApi.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[LANGUAGE_PREFERENCE_KEY]) return;
   const preference = normalizeLanguagePreference(
     changes[LANGUAGE_PREFERENCE_KEY].newValue,
@@ -688,7 +929,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   void applyLanguagePreference(preference).then(() => createContextMenus());
 });
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
+browserApi.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === PAGE_MENU_ID) {
     enqueueQuickDownload(tab, 'page');
   } else if (info.menuItemId === SELECTION_MENU_ID) {
@@ -696,12 +937,32 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
-chrome.commands.onCommand.addListener((command, tab) => {
+browserApi.commands.onCommand.addListener((command, tab) => {
   if (command === COMMAND_ID) enqueueQuickDownload(tab, 'page');
 });
 
-chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-  const request = message as Partial<BatchStartMessage>;
+browserApi.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+  const request = message as {
+    type?: unknown;
+    tabIds?: unknown;
+  };
+  if (request.type === 'batch-status') {
+    void loadActiveBatchJob()
+      .then((state): BatchStatusResponse => {
+        if (!state || state.outputPhase === 'complete') return { ok: true };
+        const active: BatchStatus = {
+          jobId: state.jobId,
+          total: state.tabIds.length,
+          completed: state.completed,
+          succeeded: state.succeeded,
+          failed: state.failed,
+        };
+        return { ok: true, active };
+      })
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false } satisfies BatchStatusResponse));
+    return true;
+  }
   if (request.type !== 'batch-start') return false;
 
   void startBatchExport(Array.isArray(request.tabIds) ? request.tabIds : [])

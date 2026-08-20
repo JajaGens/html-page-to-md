@@ -84,6 +84,44 @@ describe('batch output helpers', () => {
     expect(withFailures[1]?.content).not.toContain('errorGeneric');
   });
 
+  it('reserves the report name when a page is also named _report.md', () => {
+    const files = buildZipEntries([
+      entry('_report.md', 'page content'),
+      entry('_report-2.md', 'another page'),
+    ], [{
+      tabId: 3,
+      title: 'Broken page',
+      url: 'https://example.com/broken',
+      ok: false,
+      error: 'Page unavailable',
+    }]);
+
+    expect(files.map((file) => file.name)).toEqual([
+      '_report-2.md',
+      '_report-2-2.md',
+      '_report.md',
+    ]);
+    expect(files[0]?.content).toBe('page content');
+    expect(files[2]?.content).toContain('# Batch export report');
+  });
+
+  it('escapes report metadata and keeps each failure on one Markdown line', () => {
+    const files = buildZipEntries([], [{
+      tabId: 7,
+      title: '**Injected**\n- fake success',
+      url: 'https://example.com/a) [fake](javascript:alert(1))',
+      ok: false,
+      error: '`danger`\n# fake heading',
+    }]);
+    const report = files[0]?.content ?? '';
+
+    expect(report).toContain('- \\*\\*Injected\\*\\* \\- fake success');
+    expect(report).toContain('https://example.com/a\\) \\[fake\\]\\(javascript:alert\\(1\\)\\)');
+    expect(report).toContain('\\`danger\\` \\# fake heading');
+    expect(report).not.toContain('\n- fake success');
+    expect(report).not.toContain('\n# fake heading');
+  });
+
   it('produces a ZIP payload that round-trips with Markdown members', () => {
     const files = buildZipEntries([
       entry('first.md', '# First'),

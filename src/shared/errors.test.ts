@@ -35,5 +35,8 @@ describe('localized error mapping', () => {
     expect(errorMessageKey(new Error('DOWNLOAD_TIMEOUT'))).toBe(
       ERROR_MESSAGE_KEYS.downloadTimeout,
     );
+    expect(errorMessageKey(new Error('DOWNLOAD_RECOVERY_AMBIGUOUS'))).toBe(
+      ERROR_MESSAGE_KEYS.downloadRecoveryAmbiguous,
+    );
   });
 });
